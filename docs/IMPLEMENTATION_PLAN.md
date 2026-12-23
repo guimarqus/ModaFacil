@@ -1,0 +1,279 @@
+# ModaFácil Implementation Plan
+
+> **Para agentes implementadores:** este plano só pode ser executado após aprovação do proprietário. Cada fase deve terminar com o teste indicado e revisão do diff. Não executar as fases enquanto este plano não for aprovado.
+
+**Objetivo:** implementar o MVP do ModaFácil para catálogo público, conta verificada por e-mail, negociação interna, controle de estoque e vendas próprias da loja.
+
+**Arquitetura:** monólito modular ASP.NET Core, um deployável e um banco relacional via EF Core. O frontend fica no mesmo projeto. Não haverá microsserviços; detalhes de UI, banco, identidade e fornecedores permanecem propostas até aprovação.
+
+**Stack:** .NET 10 LTS, ASP.NET Core, Entity Framework Core, SignalR para o chat. Dependências de testes, provider de banco, e-mail e armazenamento ainda não foram adicionadas/selecionadas. O MVP não integra gateway de pagamento.
+
+**Especificação:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/DATABASE.md`](DATABASE.md), requisitos [`AGENTS.md`](../AGENTS.md).
+
+## Restrições globais
+
+- O MVP vende somente peças pertencentes à loja.
+- Não incluir troca, consignação, anúncios de terceiros, comissão ou mensagens automáticas pelo WhatsApp.
+- Catálogo e preços são públicos; conversar exige conta com e-mail confirmado e telefone de contato.
+- Até 8 fotos por anúncio, até 8 MB por arquivo.
+- Variações por tamanho e cor têm saldo separado e o mesmo preço do produto.
+- Oferta só reserva após aceite do Admin; reserva vencida precisa de liberação manual.
+- Preço não muda durante oferta/reserva ativa.
+- Depois da confirmação do pedido, abrir WhatsApp da equipe com mensagem pronta; cliente envia manualmente.
+- Pagamento é combinado externamente pelo WhatsApp ou presencialmente; equipe registra o recebimento e eventual reembolso no ModaFácil.
+- Venda concluída só depois de encontro confirmado manualmente pela equipe.
+- Pedido de devolução pós-venda sem prazo automático; Admin decide. Devolução aprovada é reembolsada antes da inspeção, e só pode voltar ao saldo após recebimento/inspeção.
+- Não tratar abertura/envio de mensagem como prova de pagamento; aplicar controle de acesso no servidor.
+- Uma aplicação de produção, sem microsserviços, cache distribuído, fila ou backplane SignalR no MVP.
+- O proprietário desenvolverá sozinho; escala de referência: 100 clientes e 500 peças.
+
+## Gates de decisão antes das fases dependentes
+
+| Decisão | Alternativas | Recomendação para o MVP | Bloqueia |
+|---|---|---|---|
+| UI | Razor Pages/MVC; Blazor Web App; API + SPA | Razor Pages no mesmo projeto, com endpoints JSON/SignalR só onde preciso | Estrutura de páginas e autenticação de UI |
+| Banco | PostgreSQL; SQL Server; SQLite | PostgreSQL gerenciado; SQL Server se custo/experiência/hospedagem favorecerem; SQLite só local/testes | Provider EF, migrações, concorrência real |
+| Login | Senha + código de confirmação; código sem senha em todo login | ASP.NET Core Identity com senha e e-mail confirmado por código | UX de conta, token e limites OTP |
+| WhatsApp da equipe | `5569992117425`; número configurado sem integração API | Usar o número informado pela equipe | URL `wa.me` do rascunho |
+| Dados de pedido | Meios externos de pagamento aceitos | Cliente confirma tamanho/cor, quantidade e local antes de abrir WhatsApp | Formulário e mensagem |
+| E-mail | Provedor transacional escolhido pela operação | Um serviço transacional simples com limites/custo conhecidos | Envio real de código |
+| Fotos | Armazenamento de objetos de provedor escolhido | Bucket gerenciado; filesystem local apenas em desenvolvimento | Upload de produção |
+| Fuso/fechamento | Fuso da loja e limite de reserva | Configurar fuso IANA da loja; não assumir que fim do dia é 23:59 de Manaus | `ExpiresAtUtc` correto |
+| Conteúdo catálogo | Título e lista de categorias; regra de cor/tamanho repetidos | Confirmar campo título e categorias antes da UI; variantes com saldo por combinação | Modelo e formulário do produto |
+
+As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs correspondentes antes de executar tarefas que dependem delas.
+
+## Fase 0 — decisões e preparação do repositório
+
+### Tarefa 0.1 — fechar decisões dependentes
+
+**Arquivos:** ADRs 0002–0006 e este plano.
+
+- [ ] Aprovar framework da UI.
+- [ ] Selecionar provider relacional e serviço de hospedagem compatível.
+- [ ] Definir se código de e-mail confirma conta apenas ou autentica cada login; definir validade, tentativas e cooldown.
+- [ ] Usar `5569992117425` no link do WhatsApp; confirmar métodos externos de pagamento e dados de comprovante.
+- [ ] Definir métodos de pagamento externos aceitos e o que Admin precisa registrar como confirmação/comprovante; não haverá gateway no MVP.
+- [ ] Selecionar serviço de e-mail e armazenamento de fotos.
+- [ ] Confirmar timezone da loja, título do anúncio, origem das categorias, regra de variantes repetidas e estado do preço em cancelamento.
+- [ ] Registrar cada escolha como Accepted no ADR correspondente.
+
+**Aceitação:** todas as decisões acima que afetam execução têm opção aprovada e valores/configuração claros; não ficam credenciais no repositório.
+
+**Verificações:** leitura cruzada de `AGENTS.md`, arquitetura, banco e ADRs; conferir que nenhuma recomendação pendente aparece como requisito aprovado. Não há teste de código nesta fase.
+
+## Fase 1 — base .NET 10 e solução única
+
+### Task 1: Alinhar solução, framework e teste (Fase 1)
+
+**Arquivos:** `ModaFacil.slnx`, `TrocaFacil.slnx`, `ModaFacil/ModaFacil.csproj`, `ModaFacil/Properties/launchSettings.json`, `tests/ModaFacil.Tests/ModaFacil.Tests.csproj`.
+
+- [x] Manter `ModaFacil.slnx` como solução canônica.
+- [x] Remover `TrocaFacil.slnx` obsoleta, que apontava para caminho inexistente; a busca no repositório não encontrou outras referências de projeto.
+- [x] Atualizar TargetFramework para `net10.0` e versão do `Microsoft.AspNetCore.OpenApi` para a linha 10 compatível.
+- [x] Criar projeto `tests/ModaFacil.Tests` e adicioná-lo à solução.
+- [x] Escolher xUnit e `Microsoft.AspNetCore.Mvc.Testing` como harness de teste.
+- [x] Ajustar o launch profile para o nome `ModaFacil` e remover o arquivo HTTP de exemplo e referências técnicas antigas dos arquivos de projeto.
+- [x] Remover `/weatherforecast` e o modelo de exemplo; manter apenas OpenAPI em desenvolvimento para verificar a inicialização.
+
+**Aceitação:** há uma solução canônica com app e teste; build do app e build do projeto de teste funcionam em .NET 10; `dotnet sln ModaFacil.slnx list` mostra os dois projetos; não há referências quebradas a `TrocaFacil.csproj`.
+
+**Testes/verificações:** `dotnet build ModaFacil.slnx` e `dotnet test ModaFacil.slnx`; o teste smoke confirma que a aplicação inicia e responde OpenAPI, e um teste de regressão exige 404 para `/weatherforecast`. O build paralelo falhou sem diagnóstico somente dentro do sandbox; dois nós e o comando padrão passaram fora dele com zero avisos/erros. Para verificações dentro do sandbox, `--m:1` contorna essa restrição do ambiente.
+
+## Fase 2 — persistência e identidade
+
+### Tarefa 2.1 — mapear o provider relacional e Identity
+
+**Arquivos:** `ModaFacil/Infrastructure/Persistence/ModaFacilDbContext.cs`, configurações EF em `ModaFacil/Infrastructure/Persistence/Configurations/`, registro em `Program.cs`, `tests/ModaFacil.Tests/Infrastructure/`.
+
+- [ ] Adicionar somente o provider EF aprovado e configurar connection string via configuração/secret fora do Git.
+- [ ] Configurar ASP.NET Core Identity, `ApplicationUser`, papéis Customer/Admin e cookie.
+- [ ] Configurar políticas `CustomerVerified` e `AdminOnly`; não permitir atribuir Admin no cadastro público.
+- [ ] Criar a primeira migração para Identity e tabelas básicas.
+- [ ] Definir bootstrap controlado do único Admin sem credencial padrão no código.
+
+**Aceitação:** persistência e Identity iniciam com o provider escolhido; migração sobe banco novo; usuário público não consegue virar Admin; dados de telefone não aparecem em endpoints públicos.
+
+**Testes:** integração de registro e confirmação de e-mail; usuário sem confirmação não abre conversa; usuário autenticado Customer recebe 403 em ação Admin; Admin autorizado consegue passar política; configuração sem segredo falha de modo explícito.
+
+### Tarefa 2.2 — enviar e verificar código de e-mail
+
+**Arquivos:** `ModaFacil/Accounts/`, contrato de e-mail em `ModaFacil/Infrastructure/Email/`, testes em `tests/ModaFacil.Tests/Accounts/`.
+
+- [ ] Implementar envio pelo provider escolhido; teste usa fake local.
+- [ ] Implementar código de uso único, expiração, cooldown e limite de tentativas aprovados na Fase 0.
+- [ ] Coletar telefone obrigatório sem validação automática por WhatsApp.
+- [ ] Garantir que códigos não sejam retornados pela API nem gravados em logs.
+
+**Aceitação:** fluxo de conta confirma e-mail, recusa código inválido/expirado/reutilizado e não oferece envio WhatsApp.
+
+**Testes:** código correto confirma uma vez; código expirado, incorreto e repetido falha; cooldown e limite de tentativas aplicam; resposta não revela se outro e-mail já existe.
+
+## Fase 3 — catálogo, variações e fotos
+
+### Tarefa 3.1 — cadastrar produto e estoque
+
+**Arquivos:** `ModaFacil/Catalog/`, configurações EF e migração; testes em `tests/ModaFacil.Tests/Catalog/`.
+
+- [ ] Implementar Product, Category e ProductVariant conforme `DATABASE.md`.
+- [ ] Implementar estados propostos Draft/Published/Hidden/Archived após aprovação do fluxo administrativo.
+- [ ] Validar campos obrigatórios, conservação enumerada, preço BRL não negativo, quantidade e variante.
+- [ ] Permitir várias variantes de tamanho/cor com estoque separado e preço herdado do produto.
+- [ ] Admin cria/edita/publica/oculta produto; cliente não altera catálogo.
+
+**Aceitação:** uma peça única e um produto com várias unidades são representáveis; preço é igual entre variantes; categoria, descrição, tamanho, marca, condição, preço e foto são obrigatórios conforme requisito; produto não publicado não aparece publicamente.
+
+**Testes:** validação de cada enum/quantidade/preço; publicação e ocultação; saldo de variante; filtros por categoria/tamanho/marca/preço/texto; consulta pública não inclui campos privados.
+
+### Tarefa 3.2 — upload e consulta de imagens
+
+**Arquivos:** `ModaFacil/Catalog/` e implementação de storage em `ModaFacil/Infrastructure/Storage/`; testes `tests/ModaFacil.Tests/Catalog/ProductImageTests.cs`.
+
+- [ ] Integrar storage escolhido. Persistir chave, ordem, MIME real e tamanho.
+- [ ] Rejeitar mais de oito fotos, arquivo maior que 8 MB, conteúdo não-imagem e extensão/MIME divergente.
+- [ ] Permitir reordenação/exclusão pelo Admin e servir foto no catálogo sem expor caminho físico.
+
+**Aceitação:** até oito imagens válidas são exibidas na ordem; inválidas são recusadas e não deixam registro órfão.
+
+**Testes:** limites 8/9 arquivos, 8 MB/8 MB+1 byte, tipo inválido, chave inexistente e ordenação.
+
+## Fase 4 — conversa e oferta
+
+### Tarefa 4.1 — conversa persistida e chat em tempo real
+
+**Arquivos:** `ModaFacil/Conversations/`, hub SignalR e autorização, testes `tests/ModaFacil.Tests/Conversations/`.
+
+- [ ] Customer confirmado abre conversa sobre produto; mensagens persistem antes de publicar no grupo SignalR.
+- [ ] Admin pode consultar/intermediar; Customer acessa apenas as próprias conversas.
+- [ ] Validar corpo e tamanho de mensagem com limites definidos na implementação.
+- [ ] Link WhatsApp é ação manual; não criar API de mensagem automática.
+
+**Aceitação:** histórico continua após reconexão; mensagens só chegam a participantes autorizados; visitante não cria conversa.
+
+**Testes:** leitura e envio por participante; negação de terceiro; autorização na entrada do grupo SignalR; persistência e entrega; mensagens inválidas; cliente anônimo.
+
+### Tarefa 4.2 — ofertas e decisão administrativa
+
+**Arquivos:** `ModaFacil/Sales/Offers/`, endpoints/páginas e testes `tests/ModaFacil.Tests/Sales/OfferTests.cs`.
+
+- [ ] Customer cria oferta com variante, quantidade e preço proposto.
+- [ ] Admin aceita ou recusa; sem contraoferta no MVP.
+- [ ] Snapshot do preço efetivamente aceito é imutável.
+- [ ] Oferta pendente não reserva estoque.
+
+**Aceitação:** comprador acompanha estado; oferta recusada não muda estoque; alteração de preço é bloqueada enquanto há oferta/reserva ativa e permitida após encerrar.
+
+**Testes:** criação, aceite, recusa, alteração de preço com oferta pendente/ativa/encerrada, autorização e estado inválido.
+
+## Fase 5 — reserva e concorrência
+
+### Tarefa 5.1 — aceite atômico e reserva manual
+
+**Arquivos:** `ModaFacil/Sales/Reservations/`, escrita condicional EF/provider, testes de integração `tests/ModaFacil.Tests/Sales/ReservationConcurrencyTests.cs`.
+
+- [ ] Aceite de oferta e incremento de reservado ocorrem em uma transação.
+- [ ] Bloquear quantidade insuficiente e concorrência com token/atualização condicional do provider real.
+- [ ] Calcular fim do dia com timezone aprovado e salvar UTC.
+- [ ] Passou `ExpiresAtUtc`: mostrar “aguardando liberação manual”, sem job liberar saldo.
+- [ ] Cancelamento do comprador antes do pagamento libera quantidade; Admin pode liberar reserva vencida e registrar ação.
+
+**Aceitação:** duas tentativas simultâneas para a última unidade produzem no máximo uma reserva; nenhuma falha deixa saldo parcialmente alterado; estoque só volta quando regra de cancelamento permite.
+
+**Testes:** integração paralela com o provider escolhido; sem saldo; quantidade parcial; timeout/transação rollback; limite de fuso/virada do dia; liberação manual; cancelamento antes do pagamento.
+
+## Fase 6 — pagamento e venda
+
+### Tarefa 6.1 — confirmar pedido e abrir WhatsApp
+
+**Arquivos:** `ModaFacil/Sales/`, tela de confirmação, builder de mensagem/URL, testes `tests/ModaFacil.Tests/Sales/WhatsAppOrderLinkTests.cs`.
+
+- [ ] Após oferta aceita, permitir ao Customer confirmar tamanho/cor, quantidade e local e confirmar o pedido.
+- [ ] Gerar número do pedido e URL codificada para WhatsApp da equipe.
+- [ ] Incluir produto, valor aceito, tamanho/cor, quantidade, local e número do pedido.
+- [ ] Deixar explícito na UI que WhatsApp abre rascunho e o cliente precisa tocar em enviar.
+- [ ] Não marcar pagamento, mensagem enviada ou venda concluída a partir do link.
+
+**Aceitação:** cliente confirma os dados e abre o texto pronto com valores do banco; mensagem está URL-encoded; o estado permanece sem pagamento até ação Admin; conta não autorizada não confirma pedido alheio.
+
+**Testes:** conteúdo completo/escaping Unicode e espaços; URL com número correto da equipe; campos faltantes recusados; link não muda pagamento; cliente alheio recebe 403.
+
+### Tarefa 6.2 — registrar pagamento e reembolso externos
+
+**Arquivos:** `ModaFacil/Payments/`, ações Admin de pagamento/cancelamento/devolução, testes `tests/ModaFacil.Tests/Payments/ManualPaymentRecordTests.cs`.
+
+- [ ] Admin registra pagamento que foi combinado/realizado externamente, conforme métodos aprovados.
+- [ ] Admin registra referência não sensível, valor, método/canal se definidos e momento da confirmação.
+- [ ] Registrar cancelamento antes/depois de pagamento, decisão Admin e reembolso externo efetivamente feito.
+- [ ] Nunca marcar pago por abertura do link ou texto enviado no WhatsApp.
+
+**Aceitação:** somente Admin confirma pagamento externo; estados e histórico são persistidos; texto/abertura de WhatsApp não altera pagamento; reembolso fica registrado apenas depois de executado externamente.
+
+**Testes:** autorização Customer/Admin; valor inválido; registro duplicado; cancelamento pago/sem pagamento; refund registrado; estados após expiração da reserva.
+
+## Fase 7 — encontro, conclusão e devolução
+
+### Tarefa 7.1 — reunião e conclusão de venda
+
+**Arquivos:** `ModaFacil/Sales/`, `ModaFacil/Meetings/` (ou campos simples em Sale), testes `tests/ModaFacil.Tests/Sales/CompletionTests.cs`.
+
+- [ ] Guardar local fixo ou instrução de local combinado; usar endereço de loja somente após fornecimento/configuração pelo proprietário.
+- [ ] Admin marca encontro/venda concluída.
+- [ ] Na conclusão, reduzir saldo físico e reserva atomicamente.
+
+**Aceitação:** estado concluído só por Admin; nenhuma unidade continua reservada nem aparece disponível após venda concluída.
+
+**Testes:** localização fixa/alternativa, transição de conclusão, saldo e replay idempotente de comando.
+
+### Tarefa 7.2 — pedido de cancelamento/devolução e inspeção
+
+**Arquivos:** `ModaFacil/Returns/`, telas/contratos Admin e testes `tests/ModaFacil.Tests/Returns/`.
+
+- [ ] Customer solicita cancelamento pago pré-encontro; Admin aceita/recusa e registra refund externo manual.
+- [ ] Customer solicita devolução depois da conclusão sem prazo automático.
+- [ ] Admin aprova/recusa caso a caso. Devolução aprovada exige registro do refund antes de inspeção.
+- [ ] Registrar recebimento e inspeção; só então Admin pode recolocar quantidade em saldo disponível.
+
+**Aceitação:** refund precede inspeção; unidade não reaparece no catálogo antes de inspeção; decisão e atores ficam auditáveis.
+
+**Testes:** pedido permitido nos estados certos, Admin decide, ordem refund-inspection, tentativa prematura de restock negada, inspeção restock e não-restock.
+
+## Fase 8 — verificação de MVP e operação
+
+### Tarefa 8.1 — executar regressão e revisar segurança
+
+**Arquivos:** conjunto de testes e documentação operacional.
+
+- [ ] Executar todos os testes unitários e integração no provider selecionado.
+- [ ] Rodar fluxo de ponta a ponta: visitante filtra catálogo → confirma e-mail/cria conta → conversa → oferta → Admin aceita → reserva → cliente confirma dados e abre mensagem WhatsApp → equipe combina e registra pagamento externo → equipe conclui → pedido de devolução → refund externo registrado → inspeção → estoque decidido.
+- [ ] Revisar acesso público/privado, AdminOnly, limite de imagens, mensagem WhatsApp, logs sem OTP/dados sensíveis e tratamento de erros.
+- [ ] Documentar variáveis de ambiente, secrets externos, migração e procedimento de backup/restore.
+
+**Aceitação:** fluxo MVP demonstrável, testes passam no banco compatível com produção, nenhum segredo está versionado, backup e restauração foram exercitados antes de produção.
+
+## Estratégia de testes
+
+- **Unidade:** regras de oferta, transições, preço, reembolso/devolução e cálculo de disponibilidade.
+- **Integração com banco:** EF Core e migrações no provider escolhido; constraints e concorrência de estoque com duas conexões/tarefas simultâneas.
+- **API/UI:** usuário anônimo, Customer confirmado, Customer não confirmado e Admin; dados privados nunca aparecem no catálogo.
+- **SignalR:** conexão autenticada e autorização por conversa, persistência e reconexão.
+- **WhatsApp:** testar só montagem/URL codificada e estado do pedido. Não abrir WhatsApp real em testes; o cliente envia manualmente.
+- **Pagamento:** testar somente registro manual autorizado, transições e referência externa; não executar pagamentos reais automatizados.
+- **Upload:** número/tamanho/tipo, ordem, autorização e falha no storage.
+- **E2E manual ou automatizado:** compra, pagamento presencial, cancelamento, venda concluída e devolução aprovada com refund antes da inspeção.
+- Testes não devem depender de WhatsApp real. E-mail e armazenamento devem usar fake/local nos testes.
+
+## Dependências entre fases
+
+```text
+Fase 0 (decisões)
+  -> Fase 1 (net10, solução, testes)
+  -> Fase 2 (banco, conta, Admin)
+  -> Fase 3 (catálogo)
+  -> Fase 4 (conversa/oferta)
+  -> Fase 5 (reserva concorrente)
+  -> Fase 6 (pagamento)
+  -> Fase 7 (conclusão/devolução)
+  -> Fase 8 (regressão/operação)
+```
+
+Registro de pagamentos externos pode começar após Fase 5; não há checkout online no MVP. Link WhatsApp requer número da equipe e semântica definida para a data. Catálogo local e UI podem ser desenvolvidos após fechar UI/provider, mas upload de produção aguarda storage. Não iniciar implementação antes da aprovação deste plano.
