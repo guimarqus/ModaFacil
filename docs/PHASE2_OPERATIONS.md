@@ -1,0 +1,36 @@
+# Fase 2 — contas e banco local
+
+## Configuração
+
+- Defina `ConnectionStrings__ModaFacil` no ambiente ou use ASP.NET Core User Secrets. A aplicação falha explicitamente quando a conexão não está configurada.
+- Não coloque a connection string, senha de banco ou senha do administrador em `appsettings.json` ou no Git.
+- O PostgreSQL foi aprovado; provedor de e-mail de produção e hospedagem ainda precisam de aprovação. A aplicação em produção falha até essa integração ser configurada.
+- Em desenvolvimento, códigos de confirmação são escritos em arquivos individuais em `Path.GetTempPath()/ModaFacil/EmailOutbox`. Em testes, o emissor é substituído por um fake em memória. Códigos não são escritos em logs. O reenvio solicita a senha e respeita o intervalo de 60 segundos.
+
+## Preparar o banco
+
+Depois de configurar a connection string para um banco PostgreSQL que você controla:
+
+```powershell
+dotnet ef database update --project ModaFacil/ModaFacil.csproj --startup-project ModaFacil/ModaFacil.csproj
+```
+
+A migration não é aplicada automaticamente no início da aplicação. Revise e aplique migrations de produção em uma etapa controlada.
+
+## Criar o primeiro administrador
+
+Após aplicar a migration, defina fora do Git `MODAFACIL_BOOTSTRAP_EMAIL`, `MODAFACIL_BOOTSTRAP_PASSWORD`, `MODAFACIL_BOOTSTRAP_PHONE` e `MODAFACIL_BOOTSTRAP_NAME`. Então execute:
+
+```powershell
+dotnet run --project ModaFacil/ModaFacil.csproj -- --bootstrap-admin
+```
+
+O comando cria os papéis `Customer` e `Admin`, atribui `Admin` à primeira conta confirmada e recusa uma segunda execução. Remova as variáveis de bootstrap do ambiente após o uso. Não há endpoint público para criar administradores.
+
+## Validação da migration
+
+A migration inicial foi aplicada em um PostgreSQL 18.7 local descartável. Foram conferidas as nove tabelas esperadas (`AspNet*`, `EmailVerificationCodes` e `__EFMigrationsHistory`) e um único Admin após o bootstrap. O servidor e os dados de teste foram removidos após a verificação.
+
+## Interface
+
+O CSS Tailwind compilado está em `ModaFacil/wwwroot/css/site.css`. Após alterar as classes das páginas, execute `npm ci` e `npm run build:css` dentro de `ModaFacil/` e inclua o CSS gerado no commit.

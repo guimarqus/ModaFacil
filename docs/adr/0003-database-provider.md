@@ -1,6 +1,6 @@
 # ADR 0003: provider relacional do EF Core
 
-- **Status:** Proposed — provider ainda não selecionado.
+- **Status:** Accepted — PostgreSQL com EF Core/Npgsql aprovado pelo proprietário na Fase 2.
 - **Data:** 2026-12-23
 
 ## Contexto
@@ -13,9 +13,9 @@ O MVP precisa de integridade de relações, histórico de vendas e transação a
 - SQL Server: boa integração Microsoft/Visual Studio e suporte EF Core; custo e hospedagem dependem do plano.
 - SQLite: mínimo para desenvolvimento/local; não é a recomendação para produção por limitações operacionais/concorrência para este serviço.
 
-## Recomendação
+## Decisão
 
-PostgreSQL gerenciado, se custo e hospedagem escolhidos forem adequados. SQL Server é alternativa válida se a familiaridade e o serviço disponível tiverem menor custo. Não decidir por preço sem comparar hosting/backups.
+Usar PostgreSQL com o provider Npgsql para EF Core. Hospedagem e serviço gerenciado ainda não foram escolhidos.
 
 ## Consequências
 
@@ -23,6 +23,6 @@ PostgreSQL gerenciado, se custo e hospedagem escolhidos forem adequados. SQL Ser
 - Testes de concorrência usam o mesmo tipo de banco que produção.
 - Migrações EF Core ficam versionadas.
 
-## Aprovação necessária
+## Pendência
 
-Escolher o provider e hospedagem antes de criar migration inicial. Nenhum pacote/provider será adicionado neste planejamento.
+Escolher hospedagem, rotina de backup e credenciais de produção antes do deploy. A connection string fica fora do Git.

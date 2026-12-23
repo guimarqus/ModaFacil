@@ -1,10 +1,11 @@
 using Microsoft.AspNetCore.Mvc.Testing;
 using System.Net;
+using Microsoft.AspNetCore.Hosting;
 
 namespace ModaFacil.Tests;
 
-public class ApplicationSmokeTests(WebApplicationFactory<Program> factory)
-    : IClassFixture<WebApplicationFactory<Program>>
+public class ApplicationSmokeTests(TestApplicationFactory factory)
+    : IClassFixture<TestApplicationFactory>
 {
     [Fact]
     public async Task Application_starts_and_serves_openapi()
@@ -24,5 +25,27 @@ public class ApplicationSmokeTests(WebApplicationFactory<Program> factory)
         var response = await client.GetAsync("/weatherforecast");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Compiled_tailwind_css_is_served()
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/css/site.css");
+
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("text-2xl", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void Missing_database_configuration_fails_explicitly()
+    {
+        using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(
+            builder => builder.UseSetting("ConnectionStrings:ModaFacil", ""));
+
+        var error = Assert.Throws<InvalidOperationException>(() => app.CreateClient());
+
+        Assert.Contains("ConnectionStrings:ModaFacil", error.Message);
     }
 }

@@ -190,7 +190,7 @@ Arquitetura aprovada em alto nível: aplicação web modular, em um único deplo
 - Link manual de WhatsApp.
 - Sem microsserviços no MVP.
 
-Ainda não definidos: framework exato da interface (por exemplo, Razor Pages/MVC ou Blazor), fornecedor do banco/hospedagem, provedor de pagamento, provedor de e-mail e armazenamento de fotos.
+Definidos na Fase 2: Razor Pages com Tailwind CSS, PostgreSQL com EF Core/Npgsql e ASP.NET Core Identity com e-mail, senha e confirmação por código de seis dígitos. O código vale dez minutos, permite cinco tentativas, reenvio após sessenta segundos e uso único. Ainda não definidos: hospedagem, provedor de e-mail de produção e armazenamento de fotos.
 
 O projeto contém um esqueleto de API REST alinhado a `net10.0` na Fase 1. .NET 10 LTS preserva a escolha por .NET e mantém a aplicação numa versão suportada. Consultar a política oficial antes de escolher versão de runtime ou atualizar: https://dotnet.microsoft.com/en-us/platform/support/policy
 

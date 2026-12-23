@@ -15,6 +15,7 @@ artifacts/
 *.nupkg
 *.snupkg
 packages/
+**/node_modules/
 
 # Test and coverage output
 TestResults/

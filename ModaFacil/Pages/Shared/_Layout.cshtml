@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] - ModaFácil</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="min-h-screen bg-stone-50 text-stone-900">
+    <header class="border-b border-stone-200 bg-white">
+        <nav class="mx-auto flex max-w-3xl items-center justify-between p-4" aria-label="Navegação principal">
+            <a asp-page="/Index" class="text-xl font-semibold">ModaFácil</a>
+            <div class="flex gap-4 text-sm">
+                @if (User.Identity?.IsAuthenticated == true)
+                {
+                    <form asp-page="/Account/Logout" method="post"><button type="submit">Sair</button></form>
+                }
+                else
+                {
+                    <a asp-page="/Account/Login">Entrar</a>
+                    <a asp-page="/Account/Register">Criar conta</a>
+                }
+            </div>
+        </nav>
+    </header>
+    <main class="mx-auto max-w-3xl p-4 sm:p-8">
+        @RenderBody()
+    </main>
+</body>
+</html>

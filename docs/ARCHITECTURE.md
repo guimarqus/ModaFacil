@@ -1,8 +1,8 @@
 # Arquitetura do MVP do ModaFácil
 
-**Status:** planejamento proposto, aguardando aprovação do proprietário antes da implementação.
+**Status:** arquitetura modular aprovada; escolhas de UI, banco e identidade aprovadas na Fase 2. Módulos futuros continuam planejados.
 
-**Fonte dos requisitos:** [`AGENTS.md`](../AGENTS.md), na raiz Git do repositório. `ModaFacil/AGENTS.md` aponta para essa fonte canônica.
+**Fonte dos requisitos:** [`AGENTS.md`](../AGENTS.md), na raiz Git do repositório.
 
 ## Contexto atual
 
@@ -10,8 +10,8 @@
 - A aplicação declara `Microsoft.AspNetCore.OpenApi` 10.0.14.
 - `ModaFacil.slnx` é a solução canônica e inclui a aplicação e `tests/ModaFacil.Tests`.
 - `tests/ModaFacil.Tests` usa xUnit e `Microsoft.AspNetCore.Mvc.Testing` para verificar a inicialização HTTP da aplicação.
-- O código continua sendo apenas o esqueleto ASP.NET Core com `Program.cs` e configurações de execução. O endpoint de exemplo `WeatherForecast` foi removido. Ainda não há banco, autenticação, UI de negócio ou integrações.
-- A arquitetura de alto nível foi aprovada: aplicação modular em um único deployável, .NET 10 LTS, EF Core, interface responsiva, banco relacional, chat persistido em tempo real, armazenamento externo de fotos e provedor externo de pagamento.
+- A Fase 2 acrescentou DbContext, migration inicial, Identity, páginas Razor de conta, Tailwind compilado e e-mail local de desenvolvimento. O endpoint de exemplo `WeatherForecast` permanece removido. Catálogo e demais módulos de negócio ainda não foram implementados.
+- A arquitetura de alto nível foi aprovada: aplicação modular em um único deployável, .NET 10 LTS, Razor Pages, Tailwind CSS, EF Core/PostgreSQL, chat persistido em tempo real e armazenamento externo de fotos. Pagamentos externos serão registrados manualmente.
 
 ## Objetivos arquiteturais
 
@@ -25,13 +25,13 @@
 
 | Alternativa | Vantagens | Custos e limites | Estado |
 |---|---|---|---|
-| ASP.NET Core modular em um deployável, com UI server-rendered | Um projeto de produção, C# no servidor e UI, menos configuração e operação | Interações dinâmicas do chat exigem cliente SignalR e JavaScript pequeno | Modular monolith aprovado; Razor/MVC ainda é uma recomendação |
+| ASP.NET Core modular em um deployável, com UI server-rendered | Um projeto de produção, C# no servidor e UI, menos configuração e operação | Interações dinâmicas do chat exigem cliente SignalR e JavaScript pequeno | Modular monolith e Razor Pages aprovados |
 | API .NET e SPA separada | Flexibilidade visual e separação de deploys | Duas aplicações, autenticação entre origens, mais tooling e operação solo | Não recomendada para o MVP |
 | Microserviços | Escala e deploy independente por serviço | Banco, rede, observabilidade e falhas distribuídas sem benefício para a escala prevista | Excluída pelo requisito |
 
-### Recomendação de interface (pendente de aprovação)
+### Interface aprovada
 
-Usar Razor Pages ou MVC no próprio ASP.NET Core, com páginas responsivas e endpoints JSON somente onde a interação exigir. Usar SignalR para mensagens do chat. Isso evita outro frontend e mantém o deploy único. A escolha entre Razor Pages e MVC deve ser fechada antes da primeira fase de UI; a proposta inicial é Razor Pages por favorecer páginas e fluxos pequenos.
+Usar Razor Pages no próprio ASP.NET Core e Tailwind CSS compilado para arquivo estático. Endpoints JSON e SignalR serão usados somente onde a interação exigir.
 
 Blazor Web App é alternativa se o proprietário preferir UI principalmente em C#, mas adiciona modelo de componentes e circuito interativo. Uma SPA independente não é indicada para este escopo.
 
@@ -52,9 +52,9 @@ ModaFacil/
   Conversations/     conversas, mensagens, autorização do chat, SignalR hub
   Sales/             ofertas, aceite/recusa, reserva, conclusão e cancelamento
   Returns/           pedidos de devolução, decisão, reembolso registrado e inspeção
-  Payments/          pagamentos e registro de eventos do provedor
-  Infrastructure/    DbContext, EF configurations, e-mail, fotos e provedor de pagamento
-  Pages/ ou Views/   interface web, conforme decisão Razor Pages/MVC
+  Payments/          registros manuais de pagamentos externos
+  Infrastructure/    DbContext, EF configurations, e-mail e fotos
+  Pages/             interface web Razor Pages
   Controllers/       endpoints JSON que forem necessários
   Program.cs         composição, middleware, rotas, autenticação e políticas
 tests/
@@ -86,9 +86,9 @@ Fluxo principal: Accounts → Catalog → Conversations → Sales → confirmaç
 - E-mail verificado por código; telefone obrigatório como contato, sem validação automatizada via WhatsApp.
 - Um administrador inicial. Não há cadastro público de administradores.
 
-### Recomendação proposta (pendente)
+### Decisão aprovada na Fase 2
 
-- ASP.NET Core Identity para usuários, hash de senha (se houver senha), cookie de autenticação e papéis.
+- ASP.NET Core Identity para usuários, hash de senha, cookie de autenticação e papéis.
 - Conta Customer exige e-mail confirmado antes de conversar ou enviar oferta.
 - Papel Admin é atribuído apenas por bootstrap controlado, nunca por campo de cadastro enviado pelo cliente.
 - Cookie `HttpOnly`, `Secure` em produção, `SameSite` adequado, antiforgery nas alterações via formulário e SignalR autenticado pelo cookie.
@@ -97,13 +97,11 @@ Fluxo principal: Accounts → Catalog → Conversations → Sales → confirmaç
 - Política `AdminOnly` protege cadastro/edição, aceite/recusa, pagamentos presenciais, cancelamento, conclusão, reembolso registrado e inspeção.
 - Endpoints públicos só expõem dados de catálogo explicitamente públicos.
 
-### Decisão pendente
-
-“E-mail verificado por código” não determina se o código será usado só para confirmar a conta ou em cada login. Alternativas: (A) senha e código de confirmação de e-mail, mais simples e padrão; (B) acesso sem senha por código em todo login, experiência simples, mas fluxo próprio e dependência maior da entrega de e-mail. Recomenda-se fechar a opção antes de implementar Accounts. A ADR 0003 documenta a recomendação, não uma decisão aprovada.
+O login usa e-mail e senha; o código de seis dígitos confirma o e-mail, vale dez minutos, permite cinco tentativas, reenvio após sessenta segundos e uso único. O envio de produção continua pendente; desenvolvimento usa caixa de saída local e testes usam fake.
 
 ## Contratos HTTP e tempo real
 
-Como a UI ainda não foi escolhida, as rotas abaixo são proposta de contratos internos, não contrato público final. Se forem usadas Razor Pages, algumas leituras/escritas podem ser formulários/páginas em vez de endpoints JSON equivalentes.
+As rotas abaixo continuam propostas para fases futuras. O módulo Accounts da Fase 2 usa Razor Pages e formulários protegidos por antiforgery.
 
 | Operação proposta | Acesso | Entrada/resultado relevante |
 |---|---|---|
@@ -145,7 +143,7 @@ O clique apenas abre o WhatsApp com o rascunho; o cliente envia. Não há webhoo
 | E-mail | Enviar código de verificação | Escolher serviço e limites/custos; não usar WhatsApp para OTP |
 | Armazenamento de imagens | Guardar até 8 imagens por anúncio, máx. 8 MB por arquivo | Bucket/objeto gerenciado em produção; persistir chave e metadados, não binário na tabela |
 | WhatsApp | Encaminhar pedido confirmado à equipe e combinar pagamento | Link `wa.me` para `5569992117425` com mensagem pré-preenchida; o cliente envia manualmente. Não incluir data |
-| Banco | Persistência relacional transacional | Escolher PostgreSQL ou SQL Server conforme hospedagem, experiência e custo; veja ADR 0002 |
+| Banco | Persistência relacional transacional | PostgreSQL com EF Core/Npgsql aprovado; hospedagem e backup pendentes, veja ADR 0003 |
 
 Nenhum serviço de terceiros, conta ou pacote está selecionado/instalado por este planejamento.
 
@@ -174,4 +172,4 @@ flowchart LR
   W --> WA[WhatsApp da equipe<br/>rascunho wa.me]
 ```
 
-Banco, imagens e e-mail são fornecedores ainda não escolhidos. O WhatsApp é aberto por link; não há integração automatizada de mensagens. Pagamento é combinado externamente e lançado manualmente pela equipe.
+PostgreSQL é o banco aprovado; hospedagem, armazenamento de imagens e provedor de e-mail de produção ainda não foram escolhidos. O WhatsApp é aberto por link; não há integração automatizada de mensagens. Pagamento é combinado externamente e lançado manualmente pela equipe.

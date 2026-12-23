@@ -1,6 +1,6 @@
 # ADR 0002: interface no mesmo projeto ASP.NET Core
 
-- **Status:** Proposed — recomendação, ainda não aprovada.
+- **Status:** Accepted — Razor Pages e Tailwind CSS aprovados pelo proprietário na Fase 2.
 - **Data:** 2026-12-23
 
 ## Contexto
@@ -14,17 +14,17 @@ O produto precisa funcionar em computador e celular. O proprietário conhece .NE
 3. Blazor Web App no mesmo projeto.
 4. SPA independente consumindo API.
 
-## Recomendação
+## Decisão
 
-Começar com Razor Pages e SignalR, mantendo formulários e páginas no mesmo deploy. Usar endpoints JSON somente para mensagens/ações interativas. É a menor estrutura para páginas de catálogo/admin sem uma segunda aplicação.
+Usar Razor Pages no projeto ASP.NET Core e Tailwind CSS compilado para um arquivo estático. Endpoints JSON e SignalR serão adicionados somente quando os módulos futuros precisarem deles.
 
 ## Consequências
 
 - Menos tooling e uma única publicação.
 - Um cliente JavaScript pequeno será necessário para SignalR.
 - MVC permanece equivalente se o proprietário preferir controllers/views; SPA fica fora do MVP salvo nova decisão.
-- Não adicionar componentes/UI framework externo sem necessidade comprovada.
+- Tailwind é compilado por CLI; o CSS gerado é servido pela aplicação, sem dependência de CDN em execução.
 
-## Aprovação necessária
+## Pendências
 
-Escolher Razor Pages, MVC ou Blazor antes da Fase 1 da UI. A recomendação acima não é decisão aprovada.
+O desenho visual do catálogo e das páginas administrativas pertence às fases correspondentes.

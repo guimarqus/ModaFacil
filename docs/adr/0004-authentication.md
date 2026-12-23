@@ -1,6 +1,6 @@
 # ADR 0004: conta, verificação de e-mail e autorização
 
-- **Status:** Proposed — estratégia detalhada ainda não aprovada.
+- **Status:** Accepted — estratégia detalhada aprovada pelo proprietário na Fase 2.
 - **Data:** 2026-12-23
 
 ## Contexto
@@ -13,9 +13,9 @@ Catálogo é público. Conversa/oferta exige conta. E-mail deve ser verificado c
 - Login sem senha com código de e-mail em toda entrada, implementado sobre Identity ou serviço próprio.
 - Serviço de identidade externo, que adiciona conta e configuração de terceiro.
 
-## Recomendação
+## Decisão
 
-Usar ASP.NET Core Identity e cookie de sessão no próprio aplicativo; escolher entre confirmação de e-mail apenas e código em cada login. A recomendação inicial é senha + confirmação de e-mail, por usar o caminho mais padrão e evitar implementar um mecanismo de login passwordless completo. Se a intenção do proprietário era que o código seja o próprio login, escolher passwordless antes da implementação.
+Usar ASP.NET Core Identity com e-mail e senha. O código enviado por e-mail confirma a conta; ele não substitui a senha em cada login. O código tem seis dígitos, expira após dez minutos, permite no máximo cinco tentativas, só pode ser usado uma vez e pode ser reenviado após sessenta segundos. O reenvio pede a senha da conta para impedir que terceiros substituam o código recebido.
 
 Em ambos os casos: Customer e Admin autorizados por papel/política, telefone privado, códigos curtos/uso único/expiração/limite de tentativas e criação de Admin via bootstrap protegido.
 
@@ -25,6 +25,6 @@ Em ambos os casos: Customer e Admin autorizados por papel/política, telefone pr
 - Entrega de e-mail e custos passam a ser requisito operacional.
 - Cookies exigem antiforgery para mutações e cuidado com autorização de SignalR.
 
-## Aprovação necessária
+## Operação
 
-Confirmar o significado do código de e-mail, validade, tentativas, cooldown e método de bootstrap do primeiro Admin.
+O primeiro Admin é criado por comando local com dados passados por variáveis de ambiente, depois da migration. A criação no PostgreSQL usa transação serializável. Não existe credencial padrão ou cadastro público de Admin.
