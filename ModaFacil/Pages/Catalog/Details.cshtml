@@ -1,0 +1,38 @@
+@page "{id:guid}"
+@model ModaFacil.Pages.Catalog.DetailsModel
+@{
+    ViewData["Title"] = Model.Product.Title;
+}
+<a asp-page="/Catalog/Index" class="mb-4 inline-block text-sm underline">Voltar ao catálogo</a>
+
+<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+    <div class="space-y-3">
+        @foreach (var img in Model.Product.Images)
+        {
+            <img src="/catalog/images/@img.Id" alt="@Model.Product.Title" class="w-full rounded border border-stone-200 object-cover" />
+        }
+    </div>
+    <div class="space-y-4">
+        <div>
+            <div class="text-sm text-stone-500">@Model.Product.CategoryName · @Model.Product.BrandName</div>
+            <h1 class="text-2xl font-semibold">@Model.Product.Title</h1>
+            <p class="mt-2 text-xl font-semibold">R$ @Model.Product.UnitPrice.ToString("N2")</p>
+            <p class="text-sm text-stone-600">Estado: @Model.Product.Condition.ToDisplayName()</p>
+        </div>
+
+        <p class="whitespace-pre-line text-sm">@Model.Product.Description</p>
+
+        <div>
+            <h2 class="mb-2 text-sm font-semibold">Variações disponíveis</h2>
+            <ul class="space-y-1 text-sm">
+                @foreach (var variant in Model.Product.Variants)
+                {
+                    <li class="flex justify-between rounded border border-stone-200 bg-white px-3 py-2">
+                        <span>@variant.Size / @variant.Color</span>
+                        <span>@(variant.AvailableQuantity > 0 ? $"{variant.AvailableQuantity} disponível(is)" : "Indisponível")</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+</div>

@@ -24,7 +24,8 @@ O MVP envia código de verificação de conta por e-mail e aceita até oito foto
 - Configuração e credenciais ficam fora do Git.
 - Testes usam fake/local e não enviam e-mail real.
 - A Fase 2 usa uma caixa de saída em diretório temporário somente em desenvolvimento; produção deve falhar explicitamente até um provedor de e-mail ser aprovado e integrado.
-- Upload valida tipo, tamanho e máximo de imagens antes de persistir.
+- A Fase 3 usa abstração de armazenamento de fotos com disco local em desenvolvimento e fake em testes; produção falha explicitamente até um armazenamento de objetos ser aprovado e integrado.
+- Upload aceita apenas `JPEG`, `PNG` e `WebP`, validando assinatura real (magic bytes), extensão, MIME, máximo de 8 MB por arquivo e máximo de 8 imagens por anúncio, sem redimensionamento obrigatório no MVP.
 
 ## Aprovação necessária
 

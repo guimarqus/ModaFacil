@@ -28,11 +28,11 @@ Papéis propostos: `Customer` e `Admin`. Registro público só cria `Customer`; 
 
 - `Id`, `Name`, `Slug`, `IsActive`, timestamps.
 - `Slug` único.
-- A origem/manutenção de categorias (lista inicial, edição pelo Admin ou lista estática) precisa de decisão. Recomendação: tabela pequena com categorias ativas, administradas no painel.
+- Aprovado na Fase 3: tabela administrada pelo Admin, com seed inicial de categorias.
 
 ### `Product`
 
-- `Id`, `Title` (campo necessário à UX, ainda não confirmado como requisito), `Description`, `BrandName`, `CategoryId`.
+- `Id`, `Title` (obrigatório, aprovado na Fase 3), `Description`, `BrandName`, `CategoryId`.
 - `Condition`: enum/código para NovoComEtiqueta, NovoSemEtiqueta, Excelente, Bom, ComMarcasDeUso.
 - `UnitPrice` (BRL, decimal(12,2)), `Status`, `CreatedAtUtc`, `UpdatedAtUtc`, `PublishedAtUtc`, `CreatedByUserId`.
 - Status propostos: Draft, Published, Hidden, Archived.
@@ -45,7 +45,7 @@ Papéis propostos: `Customer` e `Admin`. Registro público só cria `Customer`; 
 - Quantidade disponível é `OnHandQuantity - ReservedQuantity`; nunca pode ser negativa.
 - Um anúncio de peça única é uma variante com saldo 1; vários exemplares são saldo > 1; variações de tamanho/cor são variantes separadas.
 - Todas as variantes do produto usam `Product.UnitPrice`, conforme regra aprovada.
-- Índice único proposto em `(ProductId, Size, Color)`, se a combinação representar variante única. A regra para duas peças de mesma cor/tamanho mas condição distinta está pendente.
+- Índice único aprovado na Fase 3 em `(ProductId, Size, Color)` com texto livre normalizado; peças de mesma cor/tamanho com estado de conservação diferente viram anúncio separado.
 - `OnHandQuantity >= 0`, `ReservedQuantity >= 0` e `ReservedQuantity <= OnHandQuantity` são invariantes.
 
 ### `ProductImage`
