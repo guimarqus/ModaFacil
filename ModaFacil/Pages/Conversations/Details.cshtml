@@ -1,4 +1,5 @@
 @page "{id:guid}"
+@using ModaFacil.Payments
 @using ModaFacil.Sales
 @model ModaFacil.Pages.Conversations.DetailsModel
 @{
@@ -120,11 +121,54 @@
                             }
                             else if (sale.Status is not (SaleStatus.PaidAwaitingMeeting or SaleStatus.Completed))
                             {
+                                <form method="post" asp-page-handler="ConfirmOrder" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="flex flex-wrap gap-2">
+                                    <input name="meetingLocation" value="@sale.MeetingLocation" maxlength="240" aria-label="Local para encontro ou retirada" placeholder="Local para encontro…" class="rounded border px-2 py-1 text-xs" required />
+                                    <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white hover:bg-stone-700">Confirmar pedido</button>
+                                </form>
                                 <form method="post" asp-page-handler="CancelReservation" asp-route-id="@Model.Conversation.Id" asp-route-reservationId="@res.Id">
-                                    <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700">Cancelar reserva</button>
+                                    <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700 hover:bg-red-50">Cancelar reserva</button>
                                 </form>
                             }
                         </div>
+                    }
+                    @if (!Model.IsAdmin && Model.WhatsAppLinks.TryGetValue(sale.Id, out var waUrl))
+                    {
+                        <div class="mt-3 rounded border border-stone-200 bg-stone-50 p-2 text-xs">
+                            <a href="@waUrl" target="_blank" rel="noopener noreferrer" class="font-medium underline">Abrir rascunho no WhatsApp da equipe</a>
+                            <p class="mt-1 text-stone-600">Abrir o WhatsApp cria apenas um rascunho; você precisa tocar em enviar. O pagamento não é confirmado automaticamente.</p>
+                        </div>
+                    }
+                    @if (Model.IsAdmin && sale.Status is not (SaleStatus.Cancelled or SaleStatus.Completed)
+                        && (!Model.PaymentsBySale.TryGetValue(sale.Id, out var existingPayments) || !existingPayments.Any(p => p.Status == PaymentRecordStatus.Confirmed)))
+                    {
+                        <form method="post" asp-page-handler="RecordPayment" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5">
+                            <input name="amount" type="number" step="0.01" value="@sale.TotalAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" aria-label="Valor recebido" class="rounded border px-2 py-1 text-xs" required />
+                            <select name="channel" aria-label="Canal" class="rounded border px-2 py-1 text-xs">
+                                <option value="@PaymentChannel.WhatsApp">WhatsApp</option>
+                                <option value="@PaymentChannel.Presencial">Presencial</option>
+                            </select>
+                            <input name="method" maxlength="60" aria-label="Método de pagamento" placeholder="Método (opcional)…" class="rounded border px-2 py-1 text-xs" />
+                            <input name="externalReference" maxlength="120" aria-label="Referência externa" placeholder="Referência (opcional)…" class="rounded border px-2 py-1 text-xs" />
+                            <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white hover:bg-stone-700">Registrar pagamento</button>
+                        </form>
+                    }
+                    @if (Model.PaymentsBySale.TryGetValue(sale.Id, out var salePayments) && salePayments.Count > 0)
+                    {
+                        <ul class="mt-3 space-y-1 text-xs">
+                            @foreach (var pay in salePayments)
+                            {
+                                <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-stone-200 bg-stone-50 px-2 py-1">
+                                    <span>Pagamento: R$ @pay.Amount.ToString("N2") · @pay.ArrangementChannel.ToDisplayName() · @pay.Status.ToDisplayName()</span>
+                                    @if (Model.IsAdmin && pay.Status == PaymentRecordStatus.Confirmed)
+                                    {
+                                        <form method="post" asp-page-handler="RecordRefund" asp-route-id="@Model.Conversation.Id" asp-route-paymentRecordId="@pay.Id" class="flex gap-1">
+                                            <input name="refundReference" maxlength="120" aria-label="Referência do reembolso" placeholder="Ref. reembolso…" class="rounded border px-2 py-0.5 text-xs" />
+                                            <button type="submit" class="rounded border px-2 py-0.5 text-xs hover:bg-stone-100">Registrar reembolso</button>
+                                        </form>
+                                    }
+                                </li>
+                            }
+                        </ul>
                     }
                 </li>
             }

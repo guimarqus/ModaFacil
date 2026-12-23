@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using ModaFacil.Accounts;
 using ModaFacil.Conversations;
+using ModaFacil.Payments;
 using ModaFacil.Sales;
 
 namespace ModaFacil.Pages.Conversations;
@@ -13,6 +14,7 @@ public sealed class DetailsModel(
     ConversationService conversations,
     OfferService offers,
     ReservationService reservations,
+    PaymentService payments,
     UserManager<ApplicationUser> users,
     TimeProvider clock) : PageModel
 {
@@ -20,6 +22,8 @@ public sealed class DetailsModel(
     public IReadOnlyList<Message> Messages { get; private set; } = [];
     public IReadOnlyList<Offer> Offers { get; private set; } = [];
     public IReadOnlyList<Sale> Sales { get; private set; } = [];
+    public Dictionary<Guid, List<PaymentRecord>> PaymentsBySale { get; private set; } = [];
+    public Dictionary<Guid, string> WhatsAppLinks { get; private set; } = [];
     public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
     public bool IsAdmin => User.IsInRole(AccountRoles.Admin);
     public string CurrentUserId => users.GetUserId(User)!;
@@ -159,6 +163,57 @@ public sealed class DetailsModel(
         }
     }
 
+    public async Task<IActionResult> OnPostConfirmOrderAsync(
+        Guid id, Guid saleId, string? meetingLocation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await reservations.ConfirmOrderAsync(saleId, CurrentUserId, meetingLocation ?? "", cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRecordPaymentAsync(
+        Guid id, Guid saleId, decimal amount, PaymentChannel channel, string? method, string? externalReference, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await payments.RecordExternalPaymentAsync(saleId, CurrentUserId, amount, channel, method, externalReference, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRecordRefundAsync(
+        Guid id, Guid paymentRecordId, string? refundReference, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await payments.RecordExternalRefundAsync(paymentRecordId, CurrentUserId, refundReference, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
     private async Task<bool> LoadAsync(Guid id, CancellationToken cancellationToken)
     {
         var conversation = await conversations.GetAuthorizedAsync(id, CurrentUserId, IsAdmin, cancellationToken);
@@ -167,6 +222,13 @@ public sealed class DetailsModel(
         Messages = await conversations.GetMessagesAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         Offers = await offers.ListForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         Sales = await reservations.ListSalesForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
+        PaymentsBySale = await payments.ListBySaleIdsAsync(Sales.Select(s => s.Id), cancellationToken);
+        WhatsAppLinks = [];
+        foreach (var sale in Sales)
+        {
+            if (reservations.BuildWhatsAppUrlIfConfirmed(sale) is { } url)
+                WhatsAppLinks[sale.Id] = url;
+        }
         return true;
     }
 }
