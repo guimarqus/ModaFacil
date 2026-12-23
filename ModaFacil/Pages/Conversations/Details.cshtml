@@ -1,0 +1,90 @@
+@page "{id:guid}"
+@using ModaFacil.Sales
+@model ModaFacil.Pages.Conversations.DetailsModel
+@{
+    ViewData["Title"] = $"Conversa — {Model.Conversation.Product?.Title}";
+}
+<a asp-page="@(Model.IsAdmin ? "/Admin/Conversations/Index" : "/Conversations/Index")" class="mb-4 inline-block text-sm underline">Voltar</a>
+<h1 class="mb-1 text-2xl font-semibold">@Model.Conversation.Product?.Title</h1>
+<p class="mb-4 text-sm text-stone-600">Preço anunciado: R$ @Model.Conversation.Product?.UnitPrice.ToString("N2")</p>
+
+<div asp-validation-summary="ModelOnly" class="mb-4 text-sm text-red-700" role="alert"></div>
+
+<section class="mb-6 rounded border border-stone-200 bg-white p-4">
+    <h2 class="mb-3 text-lg font-medium">Mensagens</h2>
+    @if (Model.Messages.Count == 0)
+    {
+        <p class="mb-3 text-sm text-stone-500">Nenhuma mensagem ainda.</p>
+    }
+    else
+    {
+        <ul class="mb-4 space-y-2 text-sm">
+            @foreach (var msg in Model.Messages)
+            {
+                var mine = msg.SenderUserId == Model.CurrentUserId;
+                <li class="rounded border p-2 @(mine ? "border-stone-400 bg-stone-100" : "border-stone-200 bg-white")">
+                    <div class="text-xs text-stone-500">@(mine ? "Você" : (Model.IsAdmin ? "Cliente" : "Equipe")) · @msg.CreatedAtUtc.ToString("dd/MM HH:mm") UTC</div>
+                    <p class="whitespace-pre-line">@msg.Body</p>
+                </li>
+            }
+        </ul>
+    }
+    <form method="post" asp-page-handler="SendMessage" asp-route-id="@Model.Conversation.Id" class="space-y-2">
+        <textarea asp-for="MessageBody" rows="3" maxlength="2000" placeholder="Escreva sua mensagem..." class="w-full rounded border p-2 text-sm" required></textarea>
+        <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Enviar mensagem</button>
+    </form>
+</section>
+
+<section class="rounded border border-stone-200 bg-white p-4">
+    <h2 class="mb-3 text-lg font-medium">Ofertas</h2>
+    @if (!Model.IsAdmin && Model.Conversation.Product is { Variants.Count: > 0 } product)
+    {
+        <form method="post" asp-page-handler="CreateOffer" asp-route-id="@Model.Conversation.Id" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
+            <select asp-for="OfferVariantId" class="rounded border p-2 text-sm" required>
+                @foreach (var v in product.Variants)
+                {
+                    <option value="@v.Id">@v.Size / @v.Color (disp.: @v.AvailableQuantity)</option>
+                }
+            </select>
+            <input asp-for="OfferQuantity" type="number" min="1" class="rounded border p-2 text-sm" required />
+            <input asp-for="OfferPrice" type="number" step="0.01" min="0.01" placeholder="Valor proposto" class="rounded border p-2 text-sm" required />
+            <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Fazer oferta</button>
+        </form>
+    }
+
+    @if (Model.Offers.Count == 0)
+    {
+        <p class="text-sm text-stone-500">Nenhuma oferta registrada nesta conversa.</p>
+    }
+    else
+    {
+        <ul class="space-y-2 text-sm">
+            @foreach (var offer in Model.Offers)
+            {
+                <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-stone-200 p-3">
+                    <div>
+                        <div class="font-medium">@offer.ProductVariant?.Size / @offer.ProductVariant?.Color · @offer.Quantity un. · R$ @offer.ProposedUnitPrice.ToString("N2")</div>
+                        <div class="text-xs text-stone-600">Status: @offer.Status.ToDisplayName()</div>
+                    </div>
+                    <div class="flex gap-2">
+                        @if (offer.Status == OfferStatus.Pending && Model.IsAdmin)
+                        {
+                            <form method="post" asp-page-handler="AcceptOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
+                                <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white">Aceitar</button>
+                            </form>
+                            <form method="post" asp-page-handler="RejectOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
+                                <button type="submit" class="rounded border px-3 py-1 text-xs">Recusar</button>
+                            </form>
+                        }
+                        else if (offer.Status == OfferStatus.Pending && !Model.IsAdmin)
+                        {
+                            <form method="post" asp-page-handler="CancelOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
+                                <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700">Cancelar oferta</button>
+                            </form>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</section>
