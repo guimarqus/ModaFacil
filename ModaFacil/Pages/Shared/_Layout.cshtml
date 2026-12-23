@@ -15,6 +15,11 @@
                 @if (User.IsInRole("Admin"))
                 {
                     <a asp-page="/Admin/Catalog/Index" class="hover:underline">Admin</a>
+                    <a asp-page="/Admin/Conversations/Index" class="hover:underline">Conversas</a>
+                }
+                else if (User.Identity?.IsAuthenticated == true)
+                {
+                    <a asp-page="/Conversations/Index" class="hover:underline">Conversas</a>
                 }
                 @if (User.Identity?.IsAuthenticated == true)
                 {

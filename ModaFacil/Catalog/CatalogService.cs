@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.EntityFrameworkCore;
 using ModaFacil.Infrastructure.Persistence;
 using ModaFacil.Infrastructure.Storage;
+using ModaFacil.Sales;
 
 namespace ModaFacil.Catalog;
 
@@ -135,12 +136,24 @@ public sealed class CatalogService(
         if (!await db.Categories.AnyAsync(x => x.Id == request.CategoryId, cancellationToken))
             throw new InvalidOperationException("Categoria inválida.");
 
+        var newPrice = decimal.Round(request.UnitPrice, 2);
+        if (newPrice != product.UnitPrice)
+        {
+            var hasActiveOffer = await db.Offers.AnyAsync(
+                x => x.ProductVariant != null
+                    && x.ProductVariant.ProductId == id
+                    && (x.Status == OfferStatus.Pending || x.Status == OfferStatus.Accepted),
+                cancellationToken);
+            if (hasActiveOffer)
+                throw new InvalidOperationException("Não é possível alterar o preço enquanto houver oferta ou reserva ativa.");
+        }
+
         product.Title = RequireText(request.Title, nameof(request.Title), 140);
         product.Description = RequireText(request.Description, nameof(request.Description), 2000);
         product.BrandName = RequireText(request.BrandName, nameof(request.BrandName), 80);
         product.CategoryId = request.CategoryId;
         product.Condition = request.Condition;
-        product.UnitPrice = decimal.Round(request.UnitPrice, 2);
+        product.UnitPrice = newPrice;
         product.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
     }

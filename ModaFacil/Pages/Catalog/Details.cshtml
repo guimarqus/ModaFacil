@@ -34,5 +34,10 @@
                 }
             </ul>
         </div>
+
+        <form method="post" asp-page="/Conversations/Index" asp-page-handler="Start">
+            <input type="hidden" name="productId" value="@Model.Product.Id" />
+            <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Conversar sobre esta peça</button>
+        </form>
     </div>
 </div>

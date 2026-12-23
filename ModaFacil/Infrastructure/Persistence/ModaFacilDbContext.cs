@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using ModaFacil.Accounts;
 using ModaFacil.Catalog;
+using ModaFacil.Conversations;
+using ModaFacil.Sales;
 
 namespace ModaFacil.Infrastructure.Persistence;
 
@@ -13,6 +15,9 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<Message> Messages => Set<Message>();
+    public DbSet<Offer> Offers => Set<Offer>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -81,6 +86,43 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
             image.HasIndex(x => x.StorageKey).IsUnique();
             image.HasIndex(x => new { x.ProductId, x.SortOrder }).IsUnique();
             image.ToTable(t => t.HasCheckConstraint("CK_ProductImages_SizeBytes_Range", "\"SizeBytes\" > 0 AND \"SizeBytes\" <= 8388608"));
+        });
+
+        builder.Entity<Conversation>(conversation =>
+        {
+            conversation.HasKey(x => x.Id);
+            conversation.Property(x => x.CustomerId).HasMaxLength(128).IsRequired();
+            conversation.HasOne(x => x.Product).WithMany().HasForeignKey(x => x.ProductId).OnDelete(DeleteBehavior.Restrict);
+            conversation.HasIndex(x => new { x.ProductId, x.CustomerId }).IsUnique();
+            conversation.HasIndex(x => x.LastMessageAtUtc);
+        });
+
+        builder.Entity<Message>(message =>
+        {
+            message.HasKey(x => x.Id);
+            message.Property(x => x.SenderUserId).HasMaxLength(128).IsRequired();
+            message.Property(x => x.Body).HasMaxLength(2000).IsRequired();
+            message.HasOne(x => x.Conversation).WithMany(x => x.Messages).HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            message.HasIndex(x => new { x.ConversationId, x.CreatedAtUtc });
+        });
+
+        builder.Entity<Offer>(offer =>
+        {
+            offer.HasKey(x => x.Id);
+            offer.Property(x => x.CustomerId).HasMaxLength(128).IsRequired();
+            offer.Property(x => x.DecidedByAdminId).HasMaxLength(128);
+            offer.Property(x => x.ProposedUnitPrice).HasPrecision(12, 2);
+            offer.Property(x => x.AcceptedUnitPrice).HasPrecision(12, 2);
+            offer.Property(x => x.Version).IsConcurrencyToken();
+            offer.HasOne(x => x.Conversation).WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Cascade);
+            offer.HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+            offer.HasIndex(x => new { x.Status, x.CreatedAtUtc });
+            offer.HasIndex(x => new { x.CustomerId, x.CreatedAtUtc });
+            offer.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_Offers_Quantity_Positive", "\"Quantity\" > 0");
+                t.HasCheckConstraint("CK_Offers_ProposedPrice_Positive", "\"ProposedUnitPrice\" > 0");
+            });
         });
     }
 }

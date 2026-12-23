@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ModaFacil.Accounts;
 using ModaFacil.Catalog;
+using ModaFacil.Conversations;
 using ModaFacil.Infrastructure.Email;
 using ModaFacil.Infrastructure.Persistence;
 using ModaFacil.Infrastructure.Storage;
+using ModaFacil.Sales;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -39,6 +41,9 @@ builder.Services.AddAuthorizationBuilder()
 builder.Services.AddScoped<IAuthorizationHandler, CustomerVerifiedHandler>();
 builder.Services.AddScoped<EmailVerificationService>();
 builder.Services.AddScoped<CatalogService>();
+builder.Services.AddScoped<ConversationService>();
+builder.Services.AddScoped<OfferService>();
+builder.Services.AddSignalR();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorPages();
 if (builder.Environment.IsDevelopment())
@@ -81,6 +86,7 @@ app.MapGet("/admin/catalog/images/{id:guid}", async (Guid id, CatalogService cat
     var image = await catalog.OpenAdminImageAsync(id, ct);
     return image is null ? Results.NotFound() : Results.Stream(image.Value.Stream, image.Value.ContentType);
 }).RequireAuthorization("AdminOnly");
+app.MapHub<ChatHub>("/hubs/chat");
 app.MapRazorPages();
 
 app.Run();

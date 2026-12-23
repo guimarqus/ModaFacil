@@ -149,10 +149,10 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Conversations/`, hub SignalR e autorização, testes `tests/ModaFacil.Tests/Conversations/`.
 
-- [ ] Customer confirmado abre conversa sobre produto; mensagens persistem antes de publicar no grupo SignalR.
-- [ ] Admin pode consultar/intermediar; Customer acessa apenas as próprias conversas.
-- [ ] Validar corpo e tamanho de mensagem com limites definidos na implementação.
-- [ ] Link WhatsApp é ação manual; não criar API de mensagem automática.
+- [x] Customer confirmado abre conversa sobre produto; mensagens persistem antes de publicar no grupo SignalR.
+- [x] Admin pode consultar/intermediar; Customer acessa apenas as próprias conversas.
+- [x] Validar corpo e tamanho de mensagem com limites definidos na implementação (1..2000 caracteres).
+- [x] Link WhatsApp é ação manual; não criar API de mensagem automática.
 
 **Aceitação:** histórico continua após reconexão; mensagens só chegam a participantes autorizados; visitante não cria conversa.
 
@@ -160,12 +160,14 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 ### Tarefa 4.2 — ofertas e decisão administrativa
 
-**Arquivos:** `ModaFacil/Sales/Offers/`, endpoints/páginas e testes `tests/ModaFacil.Tests/Sales/OfferTests.cs`.
+**Arquivos:** `ModaFacil/Sales/`, endpoints/páginas e testes `tests/ModaFacil.Tests/Sales/OfferServiceTests.cs`.
 
-- [ ] Customer cria oferta com variante, quantidade e preço proposto.
-- [ ] Admin aceita ou recusa; sem contraoferta no MVP.
-- [ ] Snapshot do preço efetivamente aceito é imutável.
-- [ ] Oferta pendente não reserva estoque.
+- [x] Customer cria oferta com variante, quantidade e preço proposto.
+- [x] Admin aceita ou recusa; sem contraoferta no MVP.
+- [x] Snapshot do preço efetivamente aceito é imutável.
+- [x] Oferta pendente não reserva estoque.
+
+**Progresso da Fase 4:** conversas, mensagens, hub SignalR (`/hubs/chat`), ofertas, bloqueio de alteração de preço com oferta ativa, migration `AddConversationsAndOffers` e testes (`ConversationServiceTests`, `OfferServiceTests` e `ConversationPageTests`) implementados com 39/39 testes aprovados. Reserva atômica e concorrência permanecem para a Fase 5.
 
 **Aceitação:** comprador acompanha estado; oferta recusada não muda estoque; alteração de preço é bloqueada enquanto há oferta/reserva ativa e permitida após encerrar.
 
