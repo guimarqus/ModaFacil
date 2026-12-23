@@ -20,6 +20,29 @@ public enum ReservationStatus
     ConvertedToCompletedSale = 3
 }
 
+public static class SaleStatusExtensions
+{
+    public static string ToDisplayName(this SaleStatus status) => status switch
+    {
+        SaleStatus.ReservedAwaitingOrderDetails => "Reservado (aguardando dados do pedido)",
+        SaleStatus.OrderConfirmedWhatsAppReady => "Pedido confirmado (WhatsApp pronto)",
+        SaleStatus.AwaitingExternalPayment => "Aguardando pagamento externo",
+        SaleStatus.PaidAwaitingMeeting => "Pago (aguardando encontro)",
+        SaleStatus.Completed => "Concluída",
+        SaleStatus.Cancelled => "Cancelada",
+        _ => status.ToString()
+    };
+
+    public static string ToDisplayName(this ReservationStatus status) => status switch
+    {
+        ReservationStatus.Active => "Ativa",
+        ReservationStatus.ReleasedByCustomerCancellation => "Cancelada pelo comprador",
+        ReservationStatus.ReleasedByAdmin => "Liberada pela equipe",
+        ReservationStatus.ConvertedToCompletedSale => "Convertida em venda concluída",
+        _ => status.ToString()
+    };
+}
+
 public sealed class Sale
 {
     public Guid Id { get; set; } = Guid.NewGuid();

@@ -29,6 +29,8 @@ public sealed class ReservationService(ModaFacilDbContext db, TimeProvider clock
         var trimmedReason = (reason ?? string.Empty).Trim();
         if (trimmedReason.Length == 0)
             throw new ArgumentException("Informe o motivo da liberação.", nameof(reason));
+        if (trimmedReason.Length > 300)
+            throw new ArgumentException("O motivo da liberação deve ter no máximo 300 caracteres.", nameof(reason));
 
         var reservation = await db.Reservations
             .Include(x => x.Sale)
@@ -71,31 +73,43 @@ public sealed class ReservationService(ModaFacilDbContext db, TimeProvider clock
 
         if (db.Database.IsRelational())
         {
-            var updatedRes = await db.Database.ExecuteSqlRawAsync(
-                """
+            var newVersion = Guid.NewGuid();
+            var updatedRes = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
                 UPDATE "Reservations"
-                SET "Status" = {0}, "ReleasedAtUtc" = {1}, "ReleasedByAdminId" = {2}, "ReleaseReason" = {3}, "Version" = {4}
-                WHERE "Id" = {5} AND "Status" = 0
+                SET "Status" = {(int)targetStatus}, "ReleasedAtUtc" = {now}, "ReleasedByAdminId" = {adminUserId}, "ReleaseReason" = {reason}, "Version" = {newVersion}
+                WHERE "Id" = {reservation.Id} AND "Status" = 0
                 """,
-                [(int)targetStatus, now, adminUserId!, reason, Guid.NewGuid(), reservation.Id], cancellationToken);
+                cancellationToken);
             if (updatedRes != 1)
                 throw new InvalidOperationException("A reserva já foi alterada.");
 
-            await db.Database.ExecuteSqlRawAsync(
-                """
-                UPDATE "ProductVariants"
-                SET "ReservedQuantity" = GREATEST(0, "ReservedQuantity" - {0}), "Version" = {1}
-                WHERE "Id" = {2}
-                """,
-                [reservation.Quantity, Guid.NewGuid(), reservation.ProductVariantId], cancellationToken);
+            var saleUpdated = targetStatus == ReservationStatus.ReleasedByCustomerCancellation
+                ? await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    UPDATE "Sales"
+                    SET "Status" = {(int)SaleStatus.Cancelled}, "CancelledAtUtc" = {now}
+                    WHERE "Id" = {reservation.SaleId} AND "Status" NOT IN (3, 4, 5)
+                    """,
+                    cancellationToken)
+                : await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"""
+                    UPDATE "Sales"
+                    SET "Status" = {(int)SaleStatus.Cancelled}, "CancelledAtUtc" = {now}
+                    WHERE "Id" = {reservation.SaleId} AND "Status" <> 5
+                    """,
+                    cancellationToken);
+            if (saleUpdated != 1)
+                throw new InvalidOperationException("O estado do pedido não permite liberar esta reserva.");
 
-            await db.Database.ExecuteSqlRawAsync(
-                """
-                UPDATE "Sales"
-                SET "Status" = {0}, "CancelledAtUtc" = {1}
-                WHERE "Id" = {2}
+            var variantVersion = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE "ProductVariants"
+                SET "ReservedQuantity" = GREATEST(0, "ReservedQuantity" - {reservation.Quantity}), "Version" = {variantVersion}
+                WHERE "Id" = {reservation.ProductVariantId}
                 """,
-                [(int)SaleStatus.Cancelled, now, reservation.SaleId], cancellationToken);
+                cancellationToken);
 
             if (tx is not null) await tx.CommitAsync(cancellationToken);
             db.ChangeTracker.Clear();

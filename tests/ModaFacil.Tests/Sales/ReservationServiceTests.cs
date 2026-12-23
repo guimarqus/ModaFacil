@@ -215,4 +215,72 @@ public class ReservationServiceTests
         // 23:59:59 local = 03:59:59 UTC next day
         Assert.Equal(new DateTime(2026, 12, 24, 3, 59, 59, DateTimeKind.Utc), expiresUtc);
     }
+
+    [Fact]
+    public async Task Price_change_is_allowed_after_accepted_reservation_is_cancelled()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        var offers = scope.ServiceProvider.GetRequiredService<OfferService>();
+        var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
+        var db = scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>();
+
+        var category = await catalog.CreateCategoryAsync("Vestidos", CancellationToken.None);
+        var product = await catalog.CreateProductAsync(new CreateProductRequest(
+            "Vestido", "Desc", "Farm", category.Id, ProductCondition.Excelente, 150m, "admin-1"), CancellationToken.None);
+        var variant = await catalog.AddVariantAsync(product.Id, "M", "Verde", 1, CancellationToken.None);
+        await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+        await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+
+        var conv = await conversations.GetOrCreateAsync(product.Id, "cust-1", CancellationToken.None);
+        var offer = await offers.CreateOfferAsync(conv.Id, "cust-1", variant.Id, 1, 130m, CancellationToken.None);
+        await offers.AcceptOfferAsync(offer.Id, "admin-1", CancellationToken.None);
+
+        // While reservation is active, price change must fail
+        await Assert.ThrowsAsync<InvalidOperationException>(() => catalog.UpdateProductAsync(
+            product.Id,
+            new UpdateProductRequest("Vestido", "Desc", "Farm", category.Id, ProductCondition.Excelente, 160m),
+            CancellationToken.None));
+
+        var reservation = Assert.Single(db.Reservations);
+        await reservations.CancelByCustomerBeforePaymentAsync(reservation.Id, "cust-1", CancellationToken.None);
+
+        // After negotiation is cancelled, price change must succeed
+        await catalog.UpdateProductAsync(
+            product.Id,
+            new UpdateProductRequest("Vestido", "Desc", "Farm", category.Id, ProductCondition.Excelente, 160m),
+            CancellationToken.None);
+        Assert.Equal(160m, (await db.Products.FindAsync(product.Id))!.UnitPrice);
+    }
+
+    [Fact]
+    public async Task Release_by_admin_rejects_reason_longer_than_300_chars()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        var offers = scope.ServiceProvider.GetRequiredService<OfferService>();
+        var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
+        var db = scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>();
+
+        var category = await catalog.CreateCategoryAsync("Saias", CancellationToken.None);
+        var product = await catalog.CreateProductAsync(new CreateProductRequest(
+            "Saia", "Desc", "Zara", category.Id, ProductCondition.Bom, 90m, "admin-1"), CancellationToken.None);
+        var variant = await catalog.AddVariantAsync(product.Id, "P", "Preto", 1, CancellationToken.None);
+        await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+        await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+
+        var conv = await conversations.GetOrCreateAsync(product.Id, "cust-1", CancellationToken.None);
+        var offer = await offers.CreateOfferAsync(conv.Id, "cust-1", variant.Id, 1, 80m, CancellationToken.None);
+        await offers.AcceptOfferAsync(offer.Id, "admin-1", CancellationToken.None);
+
+        var reservation = Assert.Single(db.Reservations);
+        await Assert.ThrowsAsync<ArgumentException>(
+            () => reservations.ReleaseByAdminAsync(reservation.Id, "admin-1", new string('x', 301), CancellationToken.None));
+    }
 }

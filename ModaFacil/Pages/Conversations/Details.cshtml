@@ -30,7 +30,7 @@
         </ul>
     }
     <form method="post" asp-page-handler="SendMessage" asp-route-id="@Model.Conversation.Id" class="space-y-2">
-        <textarea asp-for="MessageBody" rows="3" maxlength="2000" placeholder="Escreva sua mensagem..." class="w-full rounded border p-2 text-sm" required></textarea>
+        <textarea asp-for="MessageBody" rows="3" maxlength="2000" placeholder="Escreva sua mensagem…" aria-label="Mensagem" class="w-full rounded border p-2 text-sm" required></textarea>
         <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Enviar mensagem</button>
     </form>
 </section>
@@ -101,10 +101,10 @@
                 <li class="rounded border border-stone-200 p-3">
                     <div class="font-medium">Pedido @sale.OrderNumber · @sale.Quantity un. · R$ @sale.TotalAmount.ToString("N2")</div>
                     <div class="text-xs text-stone-600">
-                        Status da venda: @sale.Status
+                        Status da venda: @sale.Status.ToDisplayName()
                         @if (res is not null)
                         {
-                            <span> · Reserva: @(awaitingRelease ? "Aguardando liberação manual (vencida)" : res.Status.ToString())</span>
+                            <span> · Reserva: @(awaitingRelease ? "Aguardando liberação manual (vencida)" : res.Status.ToDisplayName())</span>
                             <span> · Prazo: @res.ExpiresAtUtc.ToString("dd/MM/yyyy HH:mm") UTC</span>
                         }
                     </div>
@@ -114,8 +114,8 @@
                             @if (Model.IsAdmin)
                             {
                                 <form method="post" asp-page-handler="ReleaseReservation" asp-route-id="@Model.Conversation.Id" asp-route-reservationId="@res.Id" class="flex gap-2">
-                                    <input asp-for="ReleaseReason" placeholder="Motivo da liberação" class="rounded border px-2 py-1 text-xs" required />
-                                    <button type="submit" class="rounded border px-3 py-1 text-xs">Liberar reserva</button>
+                                    <input name="ReleaseReason" maxlength="300" aria-label="Motivo da liberação" placeholder="Motivo da liberação…" class="rounded border px-2 py-1 text-xs" required />
+                                    <button type="submit" class="rounded border px-3 py-1 text-xs hover:bg-stone-100">Liberar reserva</button>
                                 </form>
                             }
                             else if (sale.Status is not (SaleStatus.PaidAwaitingMeeting or SaleStatus.Completed))

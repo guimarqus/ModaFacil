@@ -74,23 +74,25 @@ public sealed class OfferService(
             if (offer.Status != OfferStatus.Pending)
                 throw new InvalidOperationException("Somente ofertas pendentes podem ser aceitas.");
 
-            var variantRows = await db.Database.ExecuteSqlRawAsync(
-                """
+            var variantVersion = Guid.NewGuid();
+            var variantRows = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
                 UPDATE "ProductVariants"
-                SET "ReservedQuantity" = "ReservedQuantity" + {0}, "Version" = {1}
-                WHERE "Id" = {2} AND ("OnHandQuantity" - "ReservedQuantity") >= {0}
+                SET "ReservedQuantity" = "ReservedQuantity" + {offer.Quantity}, "Version" = {variantVersion}
+                WHERE "Id" = {offer.ProductVariantId} AND ("OnHandQuantity" - "ReservedQuantity") >= {offer.Quantity}
                 """,
-                [offer.Quantity, Guid.NewGuid(), offer.ProductVariantId], cancellationToken);
+                cancellationToken);
             if (variantRows != 1)
                 throw new InvalidOperationException("Estoque insuficiente para aceitar esta oferta.");
 
-            var offerRows = await db.Database.ExecuteSqlRawAsync(
-                """
+            var offerVersion = Guid.NewGuid();
+            var offerRows = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
                 UPDATE "Offers"
-                SET "Status" = {0}, "AcceptedUnitPrice" = "ProposedUnitPrice", "DecisionAtUtc" = {1}, "DecidedByAdminId" = {2}, "Version" = {3}
-                WHERE "Id" = {4} AND "Status" = 0
+                SET "Status" = {(int)OfferStatus.Accepted}, "AcceptedUnitPrice" = "ProposedUnitPrice", "DecisionAtUtc" = {now}, "DecidedByAdminId" = {adminUserId}, "Version" = {offerVersion}
+                WHERE "Id" = {offer.Id} AND "Status" = 0
                 """,
-                [(int)OfferStatus.Accepted, now, adminUserId, Guid.NewGuid(), offer.Id], cancellationToken);
+                cancellationToken);
             if (offerRows != 1)
                 throw new InvalidOperationException("Somente ofertas pendentes podem ser aceitas.");
 
