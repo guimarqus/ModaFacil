@@ -139,12 +139,17 @@ public sealed class CatalogService(
         var newPrice = decimal.Round(request.UnitPrice, 2);
         if (newPrice != product.UnitPrice)
         {
-            var hasActiveOffer = await db.Offers.AnyAsync(
+            var hasPendingOffer = await db.Offers.AnyAsync(
                 x => x.ProductVariant != null
                     && x.ProductVariant.ProductId == id
-                    && (x.Status == OfferStatus.Pending || x.Status == OfferStatus.Accepted),
+                    && x.Status == OfferStatus.Pending,
                 cancellationToken);
-            if (hasActiveOffer)
+            var hasActiveReservation = await db.Reservations.AnyAsync(
+                x => x.ProductVariant != null
+                    && x.ProductVariant.ProductId == id
+                    && x.Status == ReservationStatus.Active,
+                cancellationToken);
+            if (hasPendingOffer || hasActiveReservation)
                 throw new InvalidOperationException("Não é possível alterar o preço enquanto houver oferta ou reserva ativa.");
         }
 

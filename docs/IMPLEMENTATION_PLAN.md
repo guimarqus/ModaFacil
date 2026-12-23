@@ -177,13 +177,15 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 ### Tarefa 5.1 — aceite atômico e reserva manual
 
-**Arquivos:** `ModaFacil/Sales/Reservations/`, escrita condicional EF/provider, testes de integração `tests/ModaFacil.Tests/Sales/ReservationConcurrencyTests.cs`.
+**Arquivos:** `ModaFacil/Sales/`, escrita condicional EF/provider, testes de integração `tests/ModaFacil.Tests/Sales/ReservationServiceTests.cs`.
 
-- [ ] Aceite de oferta e incremento de reservado ocorrem em uma transação.
-- [ ] Bloquear quantidade insuficiente e concorrência com token/atualização condicional do provider real.
-- [ ] Calcular fim do dia com timezone aprovado e salvar UTC.
-- [ ] Passou `ExpiresAtUtc`: mostrar “aguardando liberação manual”, sem job liberar saldo.
-- [ ] Cancelamento do comprador antes do pagamento libera quantidade; Admin pode liberar reserva vencida e registrar ação.
+- [x] Aceite de oferta e incremento de reservado ocorrem em uma transação.
+- [x] Bloquear quantidade insuficiente e concorrência com token/atualização condicional do provider real.
+- [x] Calcular fim do dia com timezone configurável (`Store:TimeZoneId`, padrão `America/Porto_Velho`) e salvar UTC.
+- [x] Passou `ExpiresAtUtc`: mostrar “aguardando liberação manual”, sem job liberar saldo.
+- [x] Cancelamento do comprador antes do pagamento libera quantidade; Admin pode liberar reserva vencida e registrar ação.
+
+**Progresso da Fase 5:** entidades `Sale` e `Reservation`, `StoreOptions` configurável, aceite atômico com atualização condicional SQL para PostgreSQL (e semáforo para testes InMemory), liberação manual pelo Admin, cancelamento pelo comprador antes do pagamento, migration `AddSalesAndReservations` e 45/45 testes aprovados. Confirmar formalmente o fuso horário da loja antes de produção.
 
 **Aceitação:** duas tentativas simultâneas para a última unidade produzem no máximo uma reserva; nenhuma falha deixa saldo parcialmente alterado; estoque só volta quando regra de cancelamento permite.
 
