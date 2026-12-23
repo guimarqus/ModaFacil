@@ -1,0 +1,14 @@
+@page
+@model ModaFacil.Pages.Account.RegisterModel
+@{
+    ViewData["Title"] = "Criar conta";
+}
+<h1 class="mb-6 text-2xl font-semibold">Criar conta</h1>
+<form method="post" class="space-y-4">
+    <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
+    <div><label asp-for="Input.DisplayName" class="block">Nome</label><input asp-for="Input.DisplayName" class="w-full rounded border p-2" autocomplete="name" required /><span asp-validation-for="Input.DisplayName"></span></div>
+    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" required /><span asp-validation-for="Input.Email"></span></div>
+    <div><label asp-for="Input.Phone" class="block">Telefone</label><input asp-for="Input.Phone" class="w-full rounded border p-2" autocomplete="tel" required /><span asp-validation-for="Input.Phone"></span></div>
+    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="new-password" required /><span asp-validation-for="Input.Password"></span></div>
+    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Cadastrar</button>
+</form>

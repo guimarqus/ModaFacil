@@ -6,7 +6,7 @@
 
 **Arquitetura:** monólito modular ASP.NET Core, um deployável e um banco relacional via EF Core. O frontend fica no mesmo projeto. Não haverá microsserviços; detalhes de UI, banco, identidade e fornecedores permanecem propostas até aprovação.
 
-**Stack:** .NET 10 LTS, ASP.NET Core, Entity Framework Core, SignalR para o chat. Dependências de testes, provider de banco, e-mail e armazenamento ainda não foram adicionadas/selecionadas. O MVP não integra gateway de pagamento.
+**Stack:** .NET 10 LTS, ASP.NET Core com Razor Pages/Tailwind CSS, Entity Framework Core/PostgreSQL e SignalR para o chat futuro. E-mail de produção e armazenamento de fotos ainda não foram selecionados. O MVP não integra gateway de pagamento.
 
 **Especificação:** [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/DATABASE.md`](DATABASE.md), requisitos [`AGENTS.md`](../AGENTS.md).
 
@@ -31,9 +31,9 @@
 
 | Decisão | Alternativas | Recomendação para o MVP | Bloqueia |
 |---|---|---|---|
-| UI | Razor Pages/MVC; Blazor Web App; API + SPA | Razor Pages no mesmo projeto, com endpoints JSON/SignalR só onde preciso | Estrutura de páginas e autenticação de UI |
-| Banco | PostgreSQL; SQL Server; SQLite | PostgreSQL gerenciado; SQL Server se custo/experiência/hospedagem favorecerem; SQLite só local/testes | Provider EF, migrações, concorrência real |
-| Login | Senha + código de confirmação; código sem senha em todo login | ASP.NET Core Identity com senha e e-mail confirmado por código | UX de conta, token e limites OTP |
+| UI | Razor Pages/MVC; Blazor Web App; API + SPA | **Aprovado:** Razor Pages e Tailwind CSS no mesmo projeto | Nenhum para a Fase 2 |
+| Banco | PostgreSQL; SQL Server; SQLite | **Aprovado:** PostgreSQL com EF Core/Npgsql; hospedagem pendente | Hospedagem, backup e deploy |
+| Login | Senha + código de confirmação; código sem senha em todo login | **Aprovado:** Identity, e-mail/senha e código de confirmação de 6 dígitos, 10 minutos, 5 tentativas, 60 segundos para reenvio e uso único | Nenhum para a Fase 2 |
 | WhatsApp da equipe | `5569992117425`; número configurado sem integração API | Usar o número informado pela equipe | URL `wa.me` do rascunho |
 | Dados de pedido | Meios externos de pagamento aceitos | Cliente confirma tamanho/cor, quantidade e local antes de abrir WhatsApp | Formulário e mensagem |
 | E-mail | Provedor transacional escolhido pela operação | Um serviço transacional simples com limites/custo conhecidos | Envio real de código |
@@ -49,9 +49,9 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** ADRs 0002–0006 e este plano.
 
-- [ ] Aprovar framework da UI.
-- [ ] Selecionar provider relacional e serviço de hospedagem compatível.
-- [ ] Definir se código de e-mail confirma conta apenas ou autentica cada login; definir validade, tentativas e cooldown.
+- [x] Aprovar framework da UI: Razor Pages e Tailwind CSS.
+- [ ] Selecionar serviço de hospedagem compatível com PostgreSQL; o provider já foi aprovado.
+- [x] Definir código de e-mail somente para confirmação de conta; seis dígitos, dez minutos, cinco tentativas, sessenta segundos de reenvio e uso único.
 - [ ] Usar `5569992117425` no link do WhatsApp; confirmar métodos externos de pagamento e dados de comprovante.
 - [ ] Definir métodos de pagamento externos aceitos e o que Admin precisa registrar como confirmação/comprovante; não haverá gateway no MVP.
 - [ ] Selecionar serviço de e-mail e armazenamento de fotos.
@@ -86,28 +86,32 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Infrastructure/Persistence/ModaFacilDbContext.cs`, configurações EF em `ModaFacil/Infrastructure/Persistence/Configurations/`, registro em `Program.cs`, `tests/ModaFacil.Tests/Infrastructure/`.
 
-- [ ] Adicionar somente o provider EF aprovado e configurar connection string via configuração/secret fora do Git.
-- [ ] Configurar ASP.NET Core Identity, `ApplicationUser`, papéis Customer/Admin e cookie.
-- [ ] Configurar políticas `CustomerVerified` e `AdminOnly`; não permitir atribuir Admin no cadastro público.
-- [ ] Criar a primeira migração para Identity e tabelas básicas.
-- [ ] Definir bootstrap controlado do único Admin sem credencial padrão no código.
+- [x] Adicionar o provider Npgsql e configurar connection string fora do Git.
+- [x] Configurar ASP.NET Core Identity, `ApplicationUser`, papéis Customer/Admin e cookie.
+- [x] Configurar políticas `CustomerVerified` e `AdminOnly`; cadastro público atribui somente Customer.
+- [x] Criar a primeira migração para Identity e código de verificação.
+- [x] Definir bootstrap controlado do único Admin com variáveis de ambiente, sem credencial padrão no código.
 
 **Aceitação:** persistência e Identity iniciam com o provider escolhido; migração sobe banco novo; usuário público não consegue virar Admin; dados de telefone não aparecem em endpoints públicos.
 
 **Testes:** integração de registro e confirmação de e-mail; usuário sem confirmação não abre conversa; usuário autenticado Customer recebe 403 em ação Admin; Admin autorizado consegue passar política; configuração sem segredo falha de modo explícito.
 
+**Progresso da Fase 2:** migration inicial aplicada em PostgreSQL 18.7 descartável, com nove tabelas conferidas e bootstrap de um Admin validado. A autorização foi testada por política; as ações de conversa e administração pertencem às fases posteriores, quando os respectivos endpoints existirão. Em Razor Pages, negação de acesso autenticado redirecionará à página de acesso negado.
+
 ### Tarefa 2.2 — enviar e verificar código de e-mail
 
 **Arquivos:** `ModaFacil/Accounts/`, contrato de e-mail em `ModaFacil/Infrastructure/Email/`, testes em `tests/ModaFacil.Tests/Accounts/`.
 
-- [ ] Implementar envio pelo provider escolhido; teste usa fake local.
-- [ ] Implementar código de uso único, expiração, cooldown e limite de tentativas aprovados na Fase 0.
-- [ ] Coletar telefone obrigatório sem validação automática por WhatsApp.
-- [ ] Garantir que códigos não sejam retornados pela API nem gravados em logs.
+- [x] Implementar contrato de envio, caixa de saída local em desenvolvimento e fake nos testes; provedor de produção segue pendente.
+- [x] Implementar código de uso único, expiração, cooldown e limite de tentativas aprovados.
+- [x] Coletar telefone obrigatório sem validação automática por WhatsApp.
+- [x] Garantir que códigos não sejam retornados pelas páginas nem gravados em logs.
 
 **Aceitação:** fluxo de conta confirma e-mail, recusa código inválido/expirado/reutilizado e não oferece envio WhatsApp.
 
 **Testes:** código correto confirma uma vez; código expirado, incorreto e repetido falha; cooldown e limite de tentativas aplicam; resposta não revela se outro e-mail já existe.
+
+**Progresso da Fase 2:** testes cobrem cadastro, telefone obrigatório, login antes/depois da confirmação, logout, papéis, políticas, seis dígitos, expiração, cinco tentativas, reenvio com senha e recuperação de falha de entrega. E-mail de produção permanece pendente de aprovação.
 
 ## Fase 3 — catálogo, variações e fotos
 

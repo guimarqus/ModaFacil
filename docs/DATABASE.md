@@ -1,6 +1,6 @@
 # Modelo de dados proposto — ModaFácil
 
-**Status:** desenho proposto para discussão; provedor relacional e detalhes de autenticação ainda não aprovados.
+**Status:** PostgreSQL e Identity aprovados na Fase 2; tabelas dos módulos posteriores continuam propostas.
 
 **Requisitos fonte:** [`AGENTS.md`](../AGENTS.md). Regras de domínio devem permanecer no projeto único `ModaFacil`; EF Core mapeia persistência.
 
@@ -18,7 +18,9 @@
 
 ### `ApplicationUser` (ASP.NET Core Identity)
 
-Identidade e perfil. Campos de produto: nome de exibição, telefone obrigatório e privado, estado de confirmação do e-mail e timestamps. Identity fornece IDs, hash de credencial se houver senha, lockout e tabelas de papel/claims. O fluxo senha + código de confirmação versus código em cada login está pendente.
+Identidade e perfil. Campos de produto: nome de exibição, telefone obrigatório e privado, confirmação do e-mail e timestamp de criação. Identity fornece IDs, hash de senha, lockout e tabelas de papel/claims. O login usa e-mail e senha; código de seis dígitos confirma o e-mail uma única vez.
+
+`EmailVerificationCode` guarda hash e salt do código, envio, expiração, contador de tentativas, consumo e token de concorrência. Há no máximo um registro por usuário; o novo envio substitui o anterior.
 
 Papéis propostos: `Customer` e `Admin`. Registro público só cria `Customer`; criação do primeiro Admin é bootstrap controlado, não endpoint público.
 

@@ -1,0 +1,19 @@
+@page
+@model ModaFacil.Pages.Account.ConfirmModel
+@{
+    ViewData["Title"] = "Confirmar e-mail";
+}
+<h1 class="mb-4 text-2xl font-semibold">Confirmar e-mail</h1>
+<p class="mb-4">Se há uma conta para este e-mail, enviamos um código de seis dígitos. Ele vale por 10 minutos.</p>
+<form method="post" class="space-y-4">
+    <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
+    <div><label asp-for="Email" class="block">E-mail</label><input asp-for="Email" class="w-full rounded border p-2" autocomplete="email" required /></div>
+    <div><label asp-for="Code" class="block">Código</label><input asp-for="Code" class="w-full rounded border p-2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></div>
+    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Confirmar</button>
+</form>
+<form method="post" asp-page-handler="Resend" class="mt-4">
+    <input type="hidden" asp-for="Email" />
+    <label asp-for="ResendPassword" class="block">Senha para reenviar</label>
+    <input asp-for="ResendPassword" type="password" autocomplete="current-password" class="w-full rounded border p-2" required />
+    <button type="submit" class="underline">Reenviar código</button>
+</form>

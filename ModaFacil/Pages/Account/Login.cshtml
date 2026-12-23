@@ -1,0 +1,12 @@
+@page
+@model ModaFacil.Pages.Account.LoginModel
+@{
+    ViewData["Title"] = "Entrar";
+}
+<h1 class="mb-6 text-2xl font-semibold">Entrar</h1>
+<form method="post" class="space-y-4">
+    <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
+    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" required /></div>
+    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="current-password" required /></div>
+    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Entrar</button>
+</form>
