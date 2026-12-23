@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using ModaFacil.Accounts;
 using ModaFacil.Catalog;
 using ModaFacil.Conversations;
+using ModaFacil.Payments;
 using ModaFacil.Sales;
 
 namespace ModaFacil.Infrastructure.Persistence;
@@ -20,6 +21,7 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
     public DbSet<Offer> Offers => Set<Offer>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -152,6 +154,20 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
             reservation.HasIndex(x => new { x.Status, x.ExpiresAtUtc });
             reservation.HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
             reservation.ToTable(t => t.HasCheckConstraint("CK_Reservations_Quantity_Positive", "\"Quantity\" > 0"));
+        });
+
+        builder.Entity<PaymentRecord>(payment =>
+        {
+            payment.HasKey(x => x.Id);
+            payment.Property(x => x.Amount).HasPrecision(12, 2);
+            payment.Property(x => x.Method).HasMaxLength(60);
+            payment.Property(x => x.ExternalReference).HasMaxLength(120);
+            payment.Property(x => x.RecordedByAdminId).HasMaxLength(128).IsRequired();
+            payment.Property(x => x.RefundRecordedByAdminId).HasMaxLength(128);
+            payment.Property(x => x.RefundReference).HasMaxLength(120);
+            payment.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+            payment.HasIndex(x => new { x.SaleId, x.CreatedAtUtc });
+            payment.ToTable(t => t.HasCheckConstraint("CK_PaymentRecords_Amount_Positive", "\"Amount\" > 0"));
         });
     }
 }

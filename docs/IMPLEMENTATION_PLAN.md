@@ -197,11 +197,11 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Sales/`, tela de confirmação, builder de mensagem/URL, testes `tests/ModaFacil.Tests/Sales/WhatsAppOrderLinkTests.cs`.
 
-- [ ] Após oferta aceita, permitir ao Customer confirmar tamanho/cor, quantidade e local e confirmar o pedido.
-- [ ] Gerar número do pedido e URL codificada para WhatsApp da equipe.
-- [ ] Incluir produto, valor aceito, tamanho/cor, quantidade, local e número do pedido.
-- [ ] Deixar explícito na UI que WhatsApp abre rascunho e o cliente precisa tocar em enviar.
-- [ ] Não marcar pagamento, mensagem enviada ou venda concluída a partir do link.
+- [x] Após oferta aceita, permitir ao Customer confirmar tamanho/cor, quantidade e local e confirmar o pedido.
+- [x] Gerar número do pedido e URL codificada para WhatsApp da equipe.
+- [x] Incluir produto, valor aceito, tamanho/cor, quantidade, local e número do pedido.
+- [x] Deixar explícito na UI que WhatsApp abre rascunho e o cliente precisa tocar em enviar.
+- [x] Não marcar pagamento, mensagem enviada ou venda concluída a partir do link.
 
 **Aceitação:** cliente confirma os dados e abre o texto pronto com valores do banco; mensagem está URL-encoded; o estado permanece sem pagamento até ação Admin; conta não autorizada não confirma pedido alheio.
 
@@ -211,10 +211,12 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Payments/`, ações Admin de pagamento/cancelamento/devolução, testes `tests/ModaFacil.Tests/Payments/ManualPaymentRecordTests.cs`.
 
-- [ ] Admin registra pagamento que foi combinado/realizado externamente, conforme métodos aprovados.
-- [ ] Admin registra referência não sensível, valor, método/canal se definidos e momento da confirmação.
-- [ ] Registrar cancelamento antes/depois de pagamento, decisão Admin e reembolso externo efetivamente feito.
-- [ ] Nunca marcar pago por abertura do link ou texto enviado no WhatsApp.
+- [x] Admin registra pagamento que foi combinado/realizado externamente, conforme métodos aprovados.
+- [x] Admin registra referência não sensível, valor, método/canal se definidos e momento da confirmação.
+- [x] Registrar cancelamento antes/depois de pagamento, decisão Admin e reembolso externo efetivamente feito.
+- [x] Nunca marcar pago por abertura do link ou texto enviado no WhatsApp.
+
+**Progresso da Fase 6:** `WhatsAppOrderLinkBuilder` (número `5569992117425`, modelo aprovado sem data), confirmação do pedido pelo cliente com aviso explícito de rascunho, `PaymentRecord` / `PaymentService` (registro manual de pagamento e reembolso externos pelo Admin), migration `AddPaymentRecords` e 50/50 testes aprovados.
 
 **Aceitação:** somente Admin confirma pagamento externo; estados e histórico são persistidos; texto/abertura de WhatsApp não altera pagamento; reembolso fica registrado apenas depois de executado externamente.
 

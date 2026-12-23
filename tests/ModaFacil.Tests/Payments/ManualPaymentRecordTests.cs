@@ -1,0 +1,62 @@
+using Microsoft.Extensions.DependencyInjection;
+using ModaFacil.Catalog;
+using ModaFacil.Conversations;
+using ModaFacil.Infrastructure.Persistence;
+using ModaFacil.Payments;
+using ModaFacil.Sales;
+
+namespace ModaFacil.Tests.Payments;
+
+public class ManualPaymentRecordTests
+{
+    private static readonly byte[] ValidPng =
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52];
+
+    [Fact]
+    public async Task Admin_records_external_payment_once_and_can_record_refund()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        var offers = scope.ServiceProvider.GetRequiredService<OfferService>();
+        var reservations = scope.ServiceProvider.GetRequiredService<ReservationService>();
+        var payments = scope.ServiceProvider.GetRequiredService<PaymentService>();
+        var db = scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>();
+
+        var category = await catalog.CreateCategoryAsync("Blusas", CancellationToken.None);
+        var product = await catalog.CreateProductAsync(new CreateProductRequest(
+            "Blusa", "Desc", "Zara", category.Id, ProductCondition.Excelente, 100m, "admin-1"), CancellationToken.None);
+        var variant = await catalog.AddVariantAsync(product.Id, "M", "Preto", 1, CancellationToken.None);
+        await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+        await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+
+        var conv = await conversations.GetOrCreateAsync(product.Id, "cust-1", CancellationToken.None);
+        var offer = await offers.CreateOfferAsync(conv.Id, "cust-1", variant.Id, 1, 90m, CancellationToken.None);
+        await offers.AcceptOfferAsync(offer.Id, "admin-1", CancellationToken.None);
+        var sale = Assert.Single(db.Sales);
+        await reservations.ConfirmOrderAsync(sale.Id, "cust-1", "Loja", CancellationToken.None);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => payments.RecordExternalPaymentAsync(
+            sale.Id, "admin-1", 0m, PaymentChannel.WhatsApp, "Pix", "ref-0", CancellationToken.None));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => payments.RecordExternalPaymentAsync(
+            sale.Id, "admin-1", 50m, PaymentChannel.WhatsApp, "Pix", "ref-parcial", CancellationToken.None));
+
+        var record = await payments.RecordExternalPaymentAsync(
+            sale.Id, "admin-1", 90m, PaymentChannel.WhatsApp, "Pix", "COMPROVANTE-123", CancellationToken.None);
+
+        Assert.Equal(PaymentRecordStatus.Confirmed, record.Status);
+        Assert.Equal(SaleStatus.PaidAwaitingMeeting, (await db.Sales.FindAsync(sale.Id))!.Status);
+
+        // Duplicate confirmed payment must fail
+        await Assert.ThrowsAsync<InvalidOperationException>(() => payments.RecordExternalPaymentAsync(
+            sale.Id, "admin-1", 90m, PaymentChannel.Presencial, "Dinheiro", null, CancellationToken.None));
+
+        var refunded = await payments.RecordExternalRefundAsync(record.Id, "admin-1", "ESTORNO-456", CancellationToken.None);
+        Assert.Equal(PaymentRecordStatus.RefundRecorded, refunded.Status);
+        Assert.Equal("ESTORNO-456", refunded.RefundReference);
+        Assert.NotNull(refunded.RefundRecordedAtUtc);
+    }
+}

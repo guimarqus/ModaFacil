@@ -4,6 +4,7 @@ public sealed class StoreOptions
 {
     public const string SectionName = "Store";
     public string TimeZoneId { get; set; } = "America/Porto_Velho";
+    public string WhatsAppNumber { get; set; } = "5569992117425";
 
     public TimeZoneInfo GetTimeZone() => TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId);
 

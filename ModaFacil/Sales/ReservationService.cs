@@ -1,10 +1,69 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using ModaFacil.Infrastructure.Persistence;
 
 namespace ModaFacil.Sales;
 
-public sealed class ReservationService(ModaFacilDbContext db, TimeProvider clock)
+public sealed record OrderConfirmationResult(Sale Sale, string WhatsAppUrl);
+
+public sealed class ReservationService(
+    ModaFacilDbContext db,
+    TimeProvider clock,
+    IOptions<StoreOptions> storeOptions)
 {
+    public async Task<OrderConfirmationResult> ConfirmOrderAsync(
+        Guid saleId, string customerId, string meetingLocation, CancellationToken cancellationToken)
+    {
+        var location = (meetingLocation ?? string.Empty).Trim();
+        if (location.Length == 0)
+            throw new ArgumentException("Informe o local para retirada ou encontro.", nameof(meetingLocation));
+        if (location.Length > 240)
+            throw new ArgumentException("O local deve ter no máximo 240 caracteres.", nameof(meetingLocation));
+
+        var sale = await db.Sales
+            .Include(x => x.ProductVariant)!.ThenInclude(v => v!.Product)
+            .Include(x => x.Reservation)
+            .SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken)
+            ?? throw new InvalidOperationException("Pedido não encontrado.");
+        if (sale.CustomerId != customerId)
+            throw new UnauthorizedAccessException("Você não pode confirmar este pedido.");
+        if (sale.Status is not (SaleStatus.ReservedAwaitingOrderDetails or SaleStatus.OrderConfirmedWhatsAppReady))
+            throw new InvalidOperationException("Este pedido não pode ser confirmado no estado atual.");
+        if (sale.Reservation is not { Status: ReservationStatus.Active })
+            throw new InvalidOperationException("A reserva deste pedido não está ativa.");
+
+        sale.MeetingLocation = location;
+        sale.OrderConfirmedAtUtc ??= clock.GetUtcNow().UtcDateTime;
+        sale.Status = SaleStatus.OrderConfirmedWhatsAppReady;
+        await db.SaveChangesAsync(cancellationToken);
+
+        var variation = sale.ProductVariant is null ? "-" : $"{sale.ProductVariant.Size} / {sale.ProductVariant.Color}";
+        var title = sale.ProductVariant?.Product?.Title ?? "Produto";
+        var url = WhatsAppOrderLinkBuilder.Build(
+            storeOptions.Value.WhatsAppNumber,
+            sale.OrderNumber,
+            title,
+            sale.AcceptedUnitPrice,
+            variation,
+            sale.Quantity,
+            location);
+        return new OrderConfirmationResult(sale, url);
+    }
+
+    public string? BuildWhatsAppUrlIfConfirmed(Sale sale)
+    {
+        if (string.IsNullOrWhiteSpace(sale.MeetingLocation) || sale.ProductVariant?.Product is null)
+            return null;
+        return WhatsAppOrderLinkBuilder.Build(
+            storeOptions.Value.WhatsAppNumber,
+            sale.OrderNumber,
+            sale.ProductVariant.Product.Title,
+            sale.AcceptedUnitPrice,
+            $"{sale.ProductVariant.Size} / {sale.ProductVariant.Color}",
+            sale.Quantity,
+            sale.MeetingLocation);
+    }
+
     public async Task<IReadOnlyList<Sale>> ListSalesForConversationAsync(
         Guid conversationId, string userId, bool isAdmin, CancellationToken cancellationToken)
     {
@@ -16,7 +75,7 @@ public sealed class ReservationService(ModaFacilDbContext db, TimeProvider clock
 
         return await db.Sales.AsNoTracking()
             .Include(x => x.Reservation)
-            .Include(x => x.ProductVariant)
+            .Include(x => x.ProductVariant)!.ThenInclude(v => v!.Product)
             .Include(x => x.Offer)
             .Where(x => x.Offer != null && x.Offer.ConversationId == conversationId)
             .OrderByDescending(x => x.CreatedAtUtc)
