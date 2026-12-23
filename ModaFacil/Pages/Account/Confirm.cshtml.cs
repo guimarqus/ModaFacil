@@ -14,7 +14,7 @@ public sealed class ConfirmModel(EmailVerificationService verification) : PageMo
     public string Code { get; set; } = "";
 
     [BindProperty]
-    public string ResendPassword { get; set; } = "";
+    public string? ResendPassword { get; set; }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken cancellationToken)
     {
@@ -27,7 +27,7 @@ public sealed class ConfirmModel(EmailVerificationService verification) : PageMo
 
     public async Task<IActionResult> OnPostResendAsync(CancellationToken cancellationToken)
     {
-        if (Email.Length is > 0 and <= 256 && ResendPassword.Length > 0)
+        if (Email.Length is > 0 and <= 256 && !string.IsNullOrEmpty(ResendPassword))
             await verification.ResendAsync(Email, ResendPassword, cancellationToken);
         return RedirectToPage("Confirm", new { email = Email });
     }
