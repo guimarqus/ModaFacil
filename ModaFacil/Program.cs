@@ -39,10 +39,12 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AdminOnly", policy => policy.RequireRole(AccountRoles.Admin))
     .AddPolicy("CustomerVerified", policy => policy.Requirements.Add(new CustomerVerifiedRequirement()));
 builder.Services.AddScoped<IAuthorizationHandler, CustomerVerifiedHandler>();
+builder.Services.Configure<ModaFacil.Sales.StoreOptions>(builder.Configuration.GetSection(ModaFacil.Sales.StoreOptions.SectionName));
 builder.Services.AddScoped<EmailVerificationService>();
 builder.Services.AddScoped<CatalogService>();
 builder.Services.AddScoped<ConversationService>();
 builder.Services.AddScoped<OfferService>();
+builder.Services.AddScoped<ReservationService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorPages();

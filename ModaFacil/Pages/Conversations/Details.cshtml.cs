@@ -12,11 +12,15 @@ namespace ModaFacil.Pages.Conversations;
 public sealed class DetailsModel(
     ConversationService conversations,
     OfferService offers,
-    UserManager<ApplicationUser> users) : PageModel
+    ReservationService reservations,
+    UserManager<ApplicationUser> users,
+    TimeProvider clock) : PageModel
 {
     public Conversation Conversation { get; private set; } = null!;
     public IReadOnlyList<Message> Messages { get; private set; } = [];
     public IReadOnlyList<Offer> Offers { get; private set; } = [];
+    public IReadOnlyList<Sale> Sales { get; private set; } = [];
+    public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
     public bool IsAdmin => User.IsInRole(AccountRoles.Admin);
     public string CurrentUserId => users.GetUserId(User)!;
 
@@ -24,6 +28,7 @@ public sealed class DetailsModel(
     [BindProperty] public Guid OfferVariantId { get; set; }
     [BindProperty] public int OfferQuantity { get; set; } = 1;
     [BindProperty] public decimal OfferPrice { get; set; }
+    [BindProperty] public string? ReleaseReason { get; set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -121,6 +126,39 @@ public sealed class DetailsModel(
         }
     }
 
+    public async Task<IActionResult> OnPostReleaseReservationAsync(Guid id, Guid reservationId, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await reservations.ReleaseByAdminAsync(reservationId, CurrentUserId, ReleaseReason ?? "", cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostCancelReservationAsync(Guid id, Guid reservationId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await reservations.CancelByCustomerBeforePaymentAsync(reservationId, CurrentUserId, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
     private async Task<bool> LoadAsync(Guid id, CancellationToken cancellationToken)
     {
         var conversation = await conversations.GetAuthorizedAsync(id, CurrentUserId, IsAdmin, cancellationToken);
@@ -128,6 +166,7 @@ public sealed class DetailsModel(
         Conversation = conversation;
         Messages = await conversations.GetMessagesAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         Offers = await offers.ListForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
+        Sales = await reservations.ListSalesForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         return true;
     }
 }

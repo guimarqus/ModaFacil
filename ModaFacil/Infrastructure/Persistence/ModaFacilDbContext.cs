@@ -18,6 +18,8 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<Offer> Offers => Set<Offer>();
+    public DbSet<Sale> Sales => Set<Sale>();
+    public DbSet<Reservation> Reservations => Set<Reservation>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -123,6 +125,33 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
                 t.HasCheckConstraint("CK_Offers_Quantity_Positive", "\"Quantity\" > 0");
                 t.HasCheckConstraint("CK_Offers_ProposedPrice_Positive", "\"ProposedUnitPrice\" > 0");
             });
+        });
+
+        builder.Entity<Sale>(sale =>
+        {
+            sale.HasKey(x => x.Id);
+            sale.Property(x => x.OrderNumber).HasMaxLength(32).IsRequired();
+            sale.Property(x => x.CustomerId).HasMaxLength(128).IsRequired();
+            sale.Property(x => x.MeetingLocation).HasMaxLength(240);
+            sale.Property(x => x.AcceptedUnitPrice).HasPrecision(12, 2);
+            sale.Property(x => x.TotalAmount).HasPrecision(12, 2);
+            sale.HasIndex(x => x.OrderNumber).IsUnique();
+            sale.HasIndex(x => x.OfferId).IsUnique();
+            sale.HasOne(x => x.Offer).WithOne().HasForeignKey<Sale>(x => x.OfferId).OnDelete(DeleteBehavior.Restrict);
+            sale.HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+            sale.HasOne(x => x.Reservation).WithOne(x => x.Sale).HasForeignKey<Reservation>(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Reservation>(reservation =>
+        {
+            reservation.HasKey(x => x.Id);
+            reservation.Property(x => x.ReleasedByAdminId).HasMaxLength(128);
+            reservation.Property(x => x.ReleaseReason).HasMaxLength(300);
+            reservation.Property(x => x.Version).IsConcurrencyToken();
+            reservation.HasIndex(x => x.SaleId).IsUnique();
+            reservation.HasIndex(x => new { x.Status, x.ExpiresAtUtc });
+            reservation.HasOne(x => x.ProductVariant).WithMany().HasForeignKey(x => x.ProductVariantId).OnDelete(DeleteBehavior.Restrict);
+            reservation.ToTable(t => t.HasCheckConstraint("CK_Reservations_Quantity_Positive", "\"Quantity\" > 0"));
         });
     }
 }
