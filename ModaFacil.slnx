@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/tests/">
+    <Project Path="tests/ModaFacil.Tests/ModaFacil.Tests.csproj" />
+  </Folder>
+  <Project Path="ModaFacil/ModaFacil.csproj" />
+</Solution>
