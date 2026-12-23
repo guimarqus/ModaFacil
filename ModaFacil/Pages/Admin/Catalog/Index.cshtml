@@ -1,0 +1,48 @@
+@page
+@model ModaFacil.Pages.Admin.Catalog.IndexModel
+@{
+    ViewData["Title"] = "Administração do catálogo";
+}
+<div class="mb-6 flex items-center justify-between">
+    <h1 class="text-2xl font-semibold">Administração do catálogo</h1>
+    <a asp-page="/Admin/Catalog/Edit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Novo anúncio</a>
+</div>
+
+<div asp-validation-summary="ModelOnly" class="mb-4 text-sm text-red-700" role="alert"></div>
+
+<section class="mb-8 rounded border border-stone-200 bg-white p-4">
+    <h2 class="mb-3 text-lg font-medium">Categorias</h2>
+    <form method="post" asp-page-handler="CreateCategory" class="mb-4 flex gap-2">
+        <input asp-for="NewCategoryName" placeholder="Nova categoria" class="flex-1 rounded border p-2 text-sm" required />
+        <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Adicionar</button>
+    </form>
+    <ul class="flex flex-wrap gap-2 text-sm">
+        @foreach (var category in Model.Categories)
+        {
+            <li class="rounded border border-stone-200 px-3 py-1">@category.Name</li>
+        }
+    </ul>
+</section>
+
+<section class="space-y-3">
+    <h2 class="text-lg font-medium">Anúncios</h2>
+    @if (Model.Products.Count == 0)
+    {
+        <p class="text-sm text-stone-600">Nenhum anúncio cadastrado.</p>
+    }
+    else
+    {
+        <div class="space-y-2">
+            @foreach (var product in Model.Products)
+            {
+                <div class="flex items-center justify-between rounded border border-stone-200 bg-white p-3 text-sm">
+                    <div>
+                        <div class="font-medium">@product.Title <span class="text-xs text-stone-500">(@product.Status.ToDisplayName())</span></div>
+                        <div class="text-xs text-stone-600">@product.Category?.Name · @product.BrandName · R$ @product.UnitPrice.ToString("N2") · @product.Variants.Count variação(ões) · @product.Images.Count foto(s)</div>
+                    </div>
+                    <a asp-page="/Admin/Catalog/Edit" asp-route-id="@product.Id" class="underline">Gerenciar</a>
+                </div>
+            }
+        </div>
+    }
+</section>

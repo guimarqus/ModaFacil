@@ -10,12 +10,14 @@ using Microsoft.Extensions.Logging;
 using ModaFacil.Accounts;
 using ModaFacil.Infrastructure.Email;
 using ModaFacil.Infrastructure.Persistence;
+using ModaFacil.Infrastructure.Storage;
 
 namespace ModaFacil.Tests;
 
 public sealed class TestApplicationFactory : WebApplicationFactory<Program>
 {
     public FakeVerificationEmailSender Email { get; } = new();
+    public FakeProductImageStorage Images { get; } = new();
     public AdjustableTimeProvider Clock { get; } = new();
     private readonly string _databaseName = Guid.NewGuid().ToString("N");
 
@@ -31,6 +33,8 @@ public sealed class TestApplicationFactory : WebApplicationFactory<Program>
             services.AddDbContext<ModaFacilDbContext>(options => options.UseInMemoryDatabase(_databaseName));
             services.RemoveAll<IVerificationEmailSender>();
             services.AddSingleton<IVerificationEmailSender>(Email);
+            services.RemoveAll<IProductImageStorage>();
+            services.AddSingleton<IProductImageStorage>(Images);
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Clock);
         });
@@ -62,6 +66,33 @@ public sealed class FakeVerificationEmailSender : IVerificationEmailSender
             throw new IOException("Falha simulada de entrega.");
         }
         Sent.Add((email, code));
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class FakeProductImageStorage : IProductImageStorage
+{
+    public Dictionary<string, byte[]> Objects { get; } = [];
+
+    public async Task<string> SaveAsync(Stream content, string extension, CancellationToken cancellationToken)
+    {
+        var key = $"{Guid.NewGuid():N}{extension}";
+        using var ms = new MemoryStream();
+        await content.CopyToAsync(ms, cancellationToken);
+        Objects[key] = ms.ToArray();
+        return key;
+    }
+
+    public Task<Stream?> OpenReadAsync(string storageKey, CancellationToken cancellationToken)
+    {
+        if (!Objects.TryGetValue(storageKey, out var bytes))
+            return Task.FromResult<Stream?>(null);
+        return Task.FromResult<Stream?>(new MemoryStream(bytes, writable: false));
+    }
+
+    public Task DeleteAsync(string storageKey, CancellationToken cancellationToken)
+    {
+        Objects.Remove(storageKey);
         return Task.CompletedTask;
     }
 }

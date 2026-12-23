@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using ModaFacil.Accounts;
+using ModaFacil.Catalog;
 using ModaFacil.Infrastructure.Email;
 using ModaFacil.Infrastructure.Persistence;
+using ModaFacil.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -36,12 +38,16 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CustomerVerified", policy => policy.Requirements.Add(new CustomerVerifiedRequirement()));
 builder.Services.AddScoped<IAuthorizationHandler, CustomerVerifiedHandler>();
 builder.Services.AddScoped<EmailVerificationService>();
+builder.Services.AddScoped<CatalogService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorPages();
 if (builder.Environment.IsDevelopment())
+{
     builder.Services.AddSingleton<IVerificationEmailSender, LocalVerificationEmailSender>();
+    builder.Services.AddSingleton<IProductImageStorage, LocalProductImageStorage>();
+}
 else if (!builder.Environment.IsEnvironment("Testing"))
-    throw new InvalidOperationException("Configure um provedor de e-mail de produção antes de iniciar o ModaFácil.");
+    throw new InvalidOperationException("Configure um provedor de e-mail e armazenamento de produção antes de iniciar o ModaFácil.");
 
 builder.Services.AddOpenApi();
 
@@ -50,6 +56,7 @@ var app = builder.Build();
 if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
 {
     await AdminBootstrap.RunAsync(app.Services);
+    await CatalogSeed.SeedCategoriesAsync(app.Services);
     return;
 }
 
@@ -64,6 +71,16 @@ if (!app.Environment.IsDevelopment())
 app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
+app.MapGet("/catalog/images/{id:guid}", async (Guid id, CatalogService catalog, CancellationToken ct) =>
+{
+    var image = await catalog.OpenPublicImageAsync(id, ct);
+    return image is null ? Results.NotFound() : Results.Stream(image.Value.Stream, image.Value.ContentType);
+});
+app.MapGet("/admin/catalog/images/{id:guid}", async (Guid id, CatalogService catalog, CancellationToken ct) =>
+{
+    var image = await catalog.OpenAdminImageAsync(id, ct);
+    return image is null ? Results.NotFound() : Results.Stream(image.Value.Stream, image.Value.ContentType);
+}).RequireAuthorization("AdminOnly");
 app.MapRazorPages();
 
 app.Run();

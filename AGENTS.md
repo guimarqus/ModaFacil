@@ -77,7 +77,7 @@ Estados de conservação disponíveis:
 
 - Até 8 fotos por anúncio.
 - Até 8 MB por foto.
-- Formatos aceitos, dimensões mínimas/máximas e tratamento de imagens ainda não foram definidos.
+- Formatos aceitos: `JPEG`, `PNG` e `WebP`, validando assinatura real (magic bytes), extensão e MIME; sem redimensionamento obrigatório no MVP.
 
 ### Estoque e variações
 
@@ -85,7 +85,7 @@ Estados de conservação disponíveis:
 - Tamanho e cor têm quantidades de estoque separadas.
 - Variações do mesmo anúncio têm o mesmo preço.
 - Cada aceite/reserva deve afetar a unidade ou quantidade correspondente, e não indisponibilizar unidades não reservadas.
-- As cores permitidas e a política para unidades com condições diferentes ainda não foram definidas.
+- Na Fase 3: `Title` é obrigatório no anúncio; categorias ficam em tabela administrada pela equipe (com seed inicial); tamanho e cor são texto livre normalizado com unicidade por `(ProductId, Size, Color)` — peças de mesma cor/tamanho com estado de conservação diferente viram anúncio separado.
 
 ### Descoberta
 

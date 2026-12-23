@@ -37,9 +37,9 @@
 | WhatsApp da equipe | `5569992117425`; número configurado sem integração API | Usar o número informado pela equipe | URL `wa.me` do rascunho |
 | Dados de pedido | Meios externos de pagamento aceitos | Cliente confirma tamanho/cor, quantidade e local antes de abrir WhatsApp | Formulário e mensagem |
 | E-mail | Provedor transacional escolhido pela operação | Um serviço transacional simples com limites/custo conhecidos | Envio real de código |
-| Fotos | Armazenamento de objetos de provedor escolhido | Bucket gerenciado; filesystem local apenas em desenvolvimento | Upload de produção |
+| Fotos | Armazenamento de objetos de provedor escolhido | **Fase 3:** abstração com disco local em dev e fake em testes; `JPEG`/`PNG`/`WebP` validados por magic bytes; provedor de produção pendente | Upload de produção |
 | Fuso/fechamento | Fuso da loja e limite de reserva | Configurar fuso IANA da loja; não assumir que fim do dia é 23:59 de Manaus | `ExpiresAtUtc` correto |
-| Conteúdo catálogo | Título e lista de categorias; regra de cor/tamanho repetidos | Confirmar campo título e categorias antes da UI; variantes com saldo por combinação | Modelo e formulário do produto |
+| Conteúdo catálogo | Título e lista de categorias; regra de cor/tamanho repetidos | **Aprovado na Fase 3:** `Title` obrigatório, tabela `Category` administrada pelo Admin com seed inicial, `Size`/`Color` normalizados únicos por `(ProductId, Size, Color)` e condição diferente em anúncio separado | Nenhum para a Fase 3 |
 
 As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs correspondentes antes de executar tarefas que dependem delas.
 
@@ -119,11 +119,11 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Catalog/`, configurações EF e migração; testes em `tests/ModaFacil.Tests/Catalog/`.
 
-- [ ] Implementar Product, Category e ProductVariant conforme `DATABASE.md`.
-- [ ] Implementar estados propostos Draft/Published/Hidden/Archived após aprovação do fluxo administrativo.
-- [ ] Validar campos obrigatórios, conservação enumerada, preço BRL não negativo, quantidade e variante.
-- [ ] Permitir várias variantes de tamanho/cor com estoque separado e preço herdado do produto.
-- [ ] Admin cria/edita/publica/oculta produto; cliente não altera catálogo.
+- [x] Implementar Product, Category e ProductVariant conforme `DATABASE.md`.
+- [x] Implementar estados propostos Draft/Published/Hidden/Archived após aprovação do fluxo administrativo.
+- [x] Validar campos obrigatórios, conservação enumerada, preço BRL não negativo, quantidade e variante.
+- [x] Permitir várias variantes de tamanho/cor com estoque separado e preço herdado do produto.
+- [x] Admin cria/edita/publica/oculta produto; cliente não altera catálogo.
 
 **Aceitação:** uma peça única e um produto com várias unidades são representáveis; preço é igual entre variantes; categoria, descrição, tamanho, marca, condição, preço e foto são obrigatórios conforme requisito; produto não publicado não aparece publicamente.
 
@@ -133,9 +133,11 @@ As recomendações acima não estão aprovadas. Fazer as escolhas nos ADRs corre
 
 **Arquivos:** `ModaFacil/Catalog/` e implementação de storage em `ModaFacil/Infrastructure/Storage/`; testes `tests/ModaFacil.Tests/Catalog/ProductImageTests.cs`.
 
-- [ ] Integrar storage escolhido. Persistir chave, ordem, MIME real e tamanho.
-- [ ] Rejeitar mais de oito fotos, arquivo maior que 8 MB, conteúdo não-imagem e extensão/MIME divergente.
-- [ ] Permitir reordenação/exclusão pelo Admin e servir foto no catálogo sem expor caminho físico.
+- [x] Integrar storage escolhido (abstração com disco local em desenvolvimento e fake em testes; provedor de produção pendente). Persistir chave, ordem, MIME real e tamanho.
+- [x] Rejeitar mais de oito fotos, arquivo maior que 8 MB, conteúdo não-imagem e extensão/MIME divergente.
+- [x] Permitir reordenação/exclusão pelo Admin e servir foto no catálogo sem expor caminho físico.
+
+**Progresso da Fase 3:** domínio, serviço, endpoints de imagem, páginas públicas/administrativas, migration `AddCatalog` e testes (`CatalogServiceTests`, `ImageFileValidatorTests` e `CatalogPageTests`) implementados com 31/31 testes aprovados. Armazenamento de objetos de produção permanece pendente (ADR 0006).
 
 **Aceitação:** até oito imagens válidas são exibidas na ordem; inválidas são recusadas e não deixam registro órfão.
 
