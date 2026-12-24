@@ -222,9 +222,9 @@ Modelo conceitual inicial, sujeito à implementação dos requisitos acima:
 - Oferta.
 - Negociação/reserva.
 - Registro de pagamento manual.
-- Registro de cancelamento.
-- Pedido de devolução e inspeção.
-- Local de encontro.
+- Solicitação de cancelamento/devolução e inspeção, persistida como `SaleAftercareRequest`.
+- Histórico de eventos da venda, persistido como `SaleEvent`.
+- Local combinado, armazenado em `Sale.MeetingLocation`; endereço fixo ainda não foi informado.
 
 Não criar no MVP entidades ou fluxos de consignação, vendedor externo, repasse ou comissão sem aprovação para a fase futura.
 

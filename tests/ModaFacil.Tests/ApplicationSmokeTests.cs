@@ -39,6 +39,19 @@ public class ApplicationSmokeTests(TestApplicationFactory factory)
     }
 
     [Fact]
+    public async Task Local_chat_client_assets_are_served()
+    {
+        using var client = factory.CreateClient();
+
+        var signalR = await client.GetAsync("/lib/signalr/signalr.min.js");
+        var chat = await client.GetAsync("/js/chat.js");
+
+        signalR.EnsureSuccessStatusCode();
+        chat.EnsureSuccessStatusCode();
+        Assert.Contains("JoinConversation", await chat.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public void Missing_database_configuration_fails_explicitly()
     {
         using var app = new WebApplicationFactory<Program>().WithWebHostBuilder(

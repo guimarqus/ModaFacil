@@ -102,6 +102,21 @@ public sealed class EditModel(CatalogService catalog, UserManager<ApplicationUse
         }
     }
 
+    public async Task<IActionResult> OnPostUpdateVariantStockAsync(Guid id, Guid variantId, int onHandQuantity, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await catalog.UpdateVariantStockAsync(variantId, onHandQuantity, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            await LoadContextAsync(id, cancellationToken);
+            return Page();
+        }
+    }
+
     public async Task<IActionResult> OnPostUploadImageAsync(Guid id, CancellationToken cancellationToken)
     {
         if (Upload is null || Upload.Length == 0)

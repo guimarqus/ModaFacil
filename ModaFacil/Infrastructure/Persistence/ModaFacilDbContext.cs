@@ -22,6 +22,8 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<PaymentRecord> PaymentRecords => Set<PaymentRecord>();
+    public DbSet<SaleEvent> SaleEvents => Set<SaleEvent>();
+    public DbSet<SaleAftercareRequest> SaleAftercareRequests => Set<SaleAftercareRequest>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -165,9 +167,34 @@ public sealed class ModaFacilDbContext(DbContextOptions<ModaFacilDbContext> opti
             payment.Property(x => x.RecordedByAdminId).HasMaxLength(128).IsRequired();
             payment.Property(x => x.RefundRecordedByAdminId).HasMaxLength(128);
             payment.Property(x => x.RefundReference).HasMaxLength(120);
+            payment.Property(x => x.Version).IsConcurrencyToken();
             payment.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
-            payment.HasIndex(x => new { x.SaleId, x.CreatedAtUtc });
+            payment.HasIndex(x => x.SaleId).IsUnique();
             payment.ToTable(t => t.HasCheckConstraint("CK_PaymentRecords_Amount_Positive", "\"Amount\" > 0"));
+        });
+
+        builder.Entity<SaleEvent>(saleEvent =>
+        {
+            saleEvent.HasKey(x => x.Id);
+            saleEvent.Property(x => x.Type).HasMaxLength(48).IsRequired();
+            saleEvent.Property(x => x.ActorUserId).HasMaxLength(128).IsRequired();
+            saleEvent.Property(x => x.Details).HasMaxLength(1000);
+            saleEvent.HasOne(x => x.Sale).WithMany(x => x.Events).HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Cascade);
+            saleEvent.HasIndex(x => new { x.SaleId, x.OccurredAtUtc });
+        });
+
+        builder.Entity<SaleAftercareRequest>(request =>
+        {
+            request.HasKey(x => x.Id);
+            request.Property(x => x.CustomerId).HasMaxLength(128).IsRequired();
+            request.Property(x => x.Reason).HasMaxLength(1000).IsRequired();
+            request.Property(x => x.DecidedByAdminId).HasMaxLength(128);
+            request.Property(x => x.InspectedByAdminId).HasMaxLength(128);
+            request.Property(x => x.InspectionNotes).HasMaxLength(1000);
+            request.Property(x => x.Version).IsConcurrencyToken();
+            request.HasOne(x => x.Sale).WithMany().HasForeignKey(x => x.SaleId).OnDelete(DeleteBehavior.Restrict);
+            request.HasIndex(x => new { x.SaleId, x.Type }).IsUnique()
+                .HasFilter("\"Status\" IN (0, 1, 3, 4)");
         });
     }
 }

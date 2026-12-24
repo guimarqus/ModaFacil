@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Data;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
 using ModaFacil.Infrastructure.Persistence;
@@ -236,6 +237,9 @@ public sealed class CatalogService(
     public async Task<ProductImage> UploadImageAsync(
         Guid productId, string fileName, string contentType, Stream content, CancellationToken cancellationToken)
     {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
         var product = await db.Products.Include(x => x.Images)
             .SingleOrDefaultAsync(x => x.Id == productId, cancellationToken)
             ?? throw new InvalidOperationException("Produto não encontrado.");
@@ -263,6 +267,7 @@ public sealed class CatalogService(
         try
         {
             await db.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return image;
         }
         catch
@@ -328,23 +333,15 @@ public sealed class CatalogService(
     public async Task<IReadOnlyList<PublicProductSummary>> SearchPublicProductsAsync(
         CatalogFilter filter, CancellationToken cancellationToken)
     {
-        var products = await db.Products.AsNoTracking()
-            .Include(x => x.Category)
-            .Include(x => x.Variants)
-            .Include(x => x.Images)
-            .Where(x => x.Status == ProductStatus.Published && x.Category != null && x.Category.IsActive)
-            .ToListAsync(cancellationToken);
-
-        IEnumerable<Product> query = products
-            .Where(p => p.Variants.Any(v => v.AvailableQuantity > 0));
+        var query = db.Products.AsNoTracking()
+            .Where(x => x.Status == ProductStatus.Published && x.Category != null && x.Category.IsActive
+                && x.Variants.Any(v => v.OnHandQuantity > v.ReservedQuantity));
 
         if (!string.IsNullOrWhiteSpace(filter.Query))
         {
-            var term = filter.Query.Trim();
-            query = query.Where(p =>
-                p.Title.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || p.Description.Contains(term, StringComparison.OrdinalIgnoreCase)
-                || p.BrandName.Contains(term, StringComparison.OrdinalIgnoreCase));
+            var term = filter.Query.Trim().ToLowerInvariant();
+            query = query.Where(p => p.Title.ToLower().Contains(term)
+                || p.Description.ToLower().Contains(term) || p.BrandName.ToLower().Contains(term));
         }
 
         if (filter.CategoryId is { } categoryId)
@@ -352,19 +349,19 @@ public sealed class CatalogService(
         if (!string.IsNullOrWhiteSpace(filter.Size))
         {
             var size = filter.Size.Trim().ToUpperInvariant();
-            query = query.Where(p => p.Variants.Any(v => v.AvailableQuantity > 0 && v.Size == size));
+            query = query.Where(p => p.Variants.Any(v => v.OnHandQuantity > v.ReservedQuantity && v.Size == size));
         }
         if (!string.IsNullOrWhiteSpace(filter.Brand))
         {
-            var brand = filter.Brand.Trim();
-            query = query.Where(p => p.BrandName.Equals(brand, StringComparison.OrdinalIgnoreCase));
+            var brand = filter.Brand.Trim().ToLowerInvariant();
+            query = query.Where(p => p.BrandName.ToLower() == brand);
         }
         if (filter.MinPrice is { } minPrice)
             query = query.Where(p => p.UnitPrice >= minPrice);
         if (filter.MaxPrice is { } maxPrice)
             query = query.Where(p => p.UnitPrice <= maxPrice);
 
-        return query
+        return await query
             .OrderByDescending(p => p.PublishedAtUtc ?? p.CreatedAtUtc)
             .Select(p => new PublicProductSummary(
                 p.Id,
@@ -374,8 +371,8 @@ public sealed class CatalogService(
                 p.Condition,
                 p.UnitPrice,
                 p.Images.OrderBy(i => i.SortOrder).Select(i => (Guid?)i.Id).FirstOrDefault(),
-                p.Variants.Sum(v => v.AvailableQuantity)))
-            .ToList();
+                p.Variants.Sum(v => v.OnHandQuantity - v.ReservedQuantity)))
+            .ToListAsync(cancellationToken);
     }
 
     public async Task<PublicProductDetail?> GetPublicProductAsync(Guid id, CancellationToken cancellationToken)

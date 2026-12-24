@@ -51,17 +51,20 @@
     <section class="mb-6 rounded border border-stone-200 bg-white p-4">
         <h2 class="mb-3 text-lg font-medium">Variações</h2>
         <form method="post" asp-page-handler="AddVariant" asp-route-id="@product.Id" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
-            <input asp-for="NewVariantSize" placeholder="Tamanho" class="rounded border p-2 text-sm" required />
-            <input asp-for="NewVariantColor" placeholder="Cor" class="rounded border p-2 text-sm" required />
-            <input asp-for="NewVariantStock" type="number" min="0" class="rounded border p-2 text-sm" required />
+            <label class="text-xs">Tamanho<input asp-for="NewVariantSize" class="mt-1 w-full rounded border p-2 text-sm" required /></label>
+            <label class="text-xs">Cor<input asp-for="NewVariantColor" class="mt-1 w-full rounded border p-2 text-sm" required /></label>
+            <label class="text-xs">Estoque inicial<input asp-for="NewVariantStock" type="number" min="0" class="mt-1 w-full rounded border p-2 text-sm" required /></label>
             <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Adicionar</button>
         </form>
         <ul class="space-y-1 text-sm">
             @foreach (var variant in product.Variants)
             {
-                <li class="flex justify-between rounded border border-stone-200 px-3 py-2">
-                    <span>@variant.Size / @variant.Color</span>
-                    <span>Estoque: @variant.OnHandQuantity (reservado: @variant.ReservedQuantity)</span>
+                <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-stone-200 px-3 py-2">
+                    <span>@variant.Size / @variant.Color · Disponível: @variant.AvailableQuantity · Reservado: @variant.ReservedQuantity</span>
+                    <form method="post" asp-page-handler="UpdateVariantStock" asp-route-id="@product.Id" asp-route-variantId="@variant.Id" class="flex items-end gap-2">
+                        <label class="text-xs">Estoque físico<input name="onHandQuantity" type="number" min="@variant.ReservedQuantity" value="@variant.OnHandQuantity" aria-label="Estoque físico para @variant.Size / @variant.Color" class="mt-1 w-24 rounded border p-1" required /></label>
+                        <button type="submit" class="rounded border px-2 py-1 text-xs">Salvar</button>
+                    </form>
                 </li>
             }
         </ul>

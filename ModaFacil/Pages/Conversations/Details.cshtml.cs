@@ -6,6 +6,8 @@ using ModaFacil.Accounts;
 using ModaFacil.Conversations;
 using ModaFacil.Payments;
 using ModaFacil.Sales;
+using ModaFacil.Catalog;
+using Npgsql;
 
 namespace ModaFacil.Pages.Conversations;
 
@@ -15,6 +17,8 @@ public sealed class DetailsModel(
     OfferService offers,
     ReservationService reservations,
     PaymentService payments,
+    SaleCompletionService completion,
+    SaleAftercareService aftercare,
     UserManager<ApplicationUser> users,
     TimeProvider clock) : PageModel
 {
@@ -24,6 +28,8 @@ public sealed class DetailsModel(
     public IReadOnlyList<Sale> Sales { get; private set; } = [];
     public Dictionary<Guid, List<PaymentRecord>> PaymentsBySale { get; private set; } = [];
     public Dictionary<Guid, string> WhatsAppLinks { get; private set; } = [];
+    public Dictionary<Guid, IReadOnlyList<SaleAftercareRequest>> AftercareBySale { get; private set; } = [];
+    public Dictionary<Guid, List<SaleEvent>> EventsBySale { get; private set; } = [];
     public DateTime NowUtc => clock.GetUtcNow().UtcDateTime;
     public bool IsAdmin => User.IsInRole(AccountRoles.Admin);
     public string CurrentUserId => users.GetUserId(User)!;
@@ -33,6 +39,11 @@ public sealed class DetailsModel(
     [BindProperty] public int OfferQuantity { get; set; } = 1;
     [BindProperty] public decimal OfferPrice { get; set; }
     [BindProperty] public string? ReleaseReason { get; set; }
+    [BindProperty] public string? RequestReason { get; set; }
+    [BindProperty] public string? MeetingLocation { get; set; }
+    [BindProperty] public ProductCondition InspectionCondition { get; set; }
+    [BindProperty] public bool Restock { get; set; }
+    [BindProperty] public string? InspectionNotes { get; set; }
 
     public async Task<IActionResult> OnGetAsync(Guid id, CancellationToken cancellationToken)
     {
@@ -198,14 +209,117 @@ public sealed class DetailsModel(
         }
     }
 
-    public async Task<IActionResult> OnPostRecordRefundAsync(
-        Guid id, Guid paymentRecordId, string? refundReference, CancellationToken cancellationToken)
+    public async Task<IActionResult> OnPostSetMeetingLocationAsync(Guid id, Guid saleId, CancellationToken cancellationToken)
     {
         if (!IsAdmin) return Forbid();
         try
         {
-            await payments.RecordExternalRefundAsync(paymentRecordId, CurrentUserId, refundReference, cancellationToken);
+            await completion.SetMeetingLocationAsync(saleId, CurrentUserId, MeetingLocation ?? string.Empty, cancellationToken);
             return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostCompleteSaleAsync(Guid id, Guid saleId, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await completion.CompleteAsync(saleId, CurrentUserId, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRequestCancellationAsync(Guid id, Guid saleId, CancellationToken cancellationToken)
+        => await RequestAftercareAsync(id, () => aftercare.RequestCancellationAsync(saleId, CurrentUserId, RequestReason ?? string.Empty, cancellationToken), cancellationToken);
+
+    public async Task<IActionResult> OnPostRequestReturnAsync(Guid id, Guid saleId, CancellationToken cancellationToken)
+        => await RequestAftercareAsync(id, () => aftercare.RequestReturnAsync(saleId, CurrentUserId, RequestReason ?? string.Empty, cancellationToken), cancellationToken);
+
+    public async Task<IActionResult> OnPostDecideAftercareAsync(Guid id, Guid requestId, bool approve, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await aftercare.DecideAsync(requestId, CurrentUserId, approve, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRecordAftercareRefundAsync(Guid id, Guid requestId, string? refundReference, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await aftercare.RecordRefundAsync(requestId, CurrentUserId, refundReference, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostInspectReturnAsync(Guid id, Guid requestId, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await aftercare.InspectReturnAsync(requestId, CurrentUserId, InspectionCondition, Restock, InspectionNotes, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    public async Task<IActionResult> OnPostRecordReturnReceivedAsync(Guid id, Guid requestId, CancellationToken cancellationToken)
+    {
+        if (!IsAdmin) return Forbid();
+        try
+        {
+            await aftercare.RecordReturnReceivedAsync(requestId, CurrentUserId, cancellationToken);
+            return RedirectToPage(new { id });
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(string.Empty, ex.Message);
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+    }
+
+    private async Task<IActionResult> RequestAftercareAsync(Guid id, Func<Task<SaleAftercareRequest>> operation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await operation();
+            return RedirectToPage(new { id });
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return Forbid();
+        }
+        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.SerializationFailure || ex.SqlState == PostgresErrorCodes.UniqueViolation)
+        {
+            ModelState.AddModelError(string.Empty, "O pedido mudou ou ja existe uma solicitacao em andamento. Atualize a conversa e tente novamente.");
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -223,6 +337,9 @@ public sealed class DetailsModel(
         Offers = await offers.ListForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         Sales = await reservations.ListSalesForConversationAsync(id, CurrentUserId, IsAdmin, cancellationToken);
         PaymentsBySale = await payments.ListBySaleIdsAsync(Sales.Select(s => s.Id), cancellationToken);
+        AftercareBySale = (await aftercare.ListBySaleIdsAsync(Sales.Select(s => s.Id), cancellationToken))
+            .ToDictionary(x => x.Key, x => (IReadOnlyList<SaleAftercareRequest>)x.Value);
+        EventsBySale = await completion.ListEventsBySaleIdsAsync(Sales.Select(s => s.Id), cancellationToken);
         WhatsAppLinks = [];
         foreach (var sale in Sales)
         {

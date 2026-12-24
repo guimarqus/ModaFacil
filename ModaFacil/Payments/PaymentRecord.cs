@@ -46,4 +46,5 @@ public sealed class PaymentRecord
     public DateTime? RefundRecordedAtUtc { get; set; }
     public string? RefundRecordedByAdminId { get; set; }
     public string? RefundReference { get; set; }
+    public Guid Version { get; set; } = Guid.NewGuid();
 }

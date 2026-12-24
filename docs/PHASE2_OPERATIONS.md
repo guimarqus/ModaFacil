@@ -1,4 +1,4 @@
-# Fase 2 — contas e banco local
+# Operação local — contas e banco
 
 ## Configuração
 
@@ -29,8 +29,16 @@ O comando cria os papéis `Customer` e `Admin`, atribui `Admin` à primeira cont
 
 ## Validação da migration
 
-A migration inicial foi aplicada em um PostgreSQL 18.7 local descartável. Foram conferidas as nove tabelas esperadas (`AspNet*`, `EmailVerificationCodes` e `__EFMigrationsHistory`) e um único Admin após o bootstrap. O servidor e os dados de teste foram removidos após a verificação.
+Os testes `PostgresConcurrencyTests` criam um banco aleatório, aplicam todas as migrations, executam os cenários e removem o banco no teardown. A connection string administrativa de teste deve apontar a um PostgreSQL local descartável com permissão para criar/remover databases:
+
+```powershell
+$env:MODAFACIL_TEST_POSTGRES_ADMIN = 'Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=...'
+dotnet test ModaFacil.slnx -m:1
+Remove-Item Env:MODAFACIL_TEST_POSTGRES_ADMIN
+```
+
+Os testes não usam WhatsApp ou e-mail reais. Nunca configure a variável para banco compartilhado/produção.
 
 ## Interface
 
-O CSS Tailwind compilado está em `ModaFacil/wwwroot/css/site.css`. Após alterar as classes das páginas, execute `npm ci` e `npm run build:css` dentro de `ModaFacil/` e inclua o CSS gerado no commit.
+O CSS Tailwind e o cliente SignalR compilados/copied estão em `ModaFacil/wwwroot/`. Após alterar páginas ou atualizar o cliente, execute `npm ci`, `npm run build:css` e `npm run build:client` dentro de `ModaFacil/`.
