@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using ModaFacil.Catalog;
 using ModaFacil.Infrastructure.Persistence;
 
@@ -8,7 +9,8 @@ namespace ModaFacil.Conversations;
 public sealed class ConversationService(
     ModaFacilDbContext db,
     IHubContext<ChatHub> hub,
-    TimeProvider clock)
+    TimeProvider clock,
+    ILogger<ConversationService> logger)
 {
     public const int MaxMessageLength = 2000;
 
@@ -104,8 +106,15 @@ public sealed class ConversationService(
         db.Messages.Add(message);
         await db.SaveChangesAsync(cancellationToken);
 
-        await hub.Clients.Group(ChatHub.GroupName(conversationId))
-            .SendAsync("ReceiveMessage", new { message.Id, message.ConversationId, message.SenderUserId, message.Body, message.CreatedAtUtc }, cancellationToken);
+        try
+        {
+            await hub.Clients.Group(ChatHub.GroupName(conversationId))
+                .SendAsync("ReceiveMessage", new { message.Id, message.ConversationId, message.SenderUserId, message.Body, message.CreatedAtUtc }, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Mensagem {MessageId} persistida, mas a transmissao em tempo real falhou.", message.Id);
+        }
 
         return message;
     }

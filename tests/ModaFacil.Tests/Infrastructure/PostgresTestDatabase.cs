@@ -37,9 +37,17 @@ public sealed class PostgresTestDatabase : IAsyncDisposable
 
         builder.Database = databaseName;
         var testDatabase = new PostgresTestDatabase(adminConnectionString, builder.ConnectionString);
-        await using var db = testDatabase.CreateContext();
-        await db.Database.MigrateAsync();
-        return testDatabase;
+        try
+        {
+            await using var db = testDatabase.CreateContext();
+            await db.Database.MigrateAsync();
+            return testDatabase;
+        }
+        catch
+        {
+            await testDatabase.DisposeAsync();
+            throw;
+        }
     }
 
     public ModaFacilDbContext CreateContext()

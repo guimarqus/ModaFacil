@@ -36,3 +36,5 @@ secrets.json
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

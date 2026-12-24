@@ -131,7 +131,13 @@ public sealed class CatalogService(
 
     public async Task UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken cancellationToken)
     {
-        var product = await db.Products.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        var productQuery = db.Database.IsRelational()
+            ? db.Products.FromSqlInterpolated($"SELECT * FROM \"Products\" WHERE \"Id\" = {id} FOR UPDATE")
+            : db.Products;
+        var product = await productQuery.SingleOrDefaultAsync(x => x.Id == id, cancellationToken)
             ?? throw new InvalidOperationException("Produto não encontrado.");
         ValidatePriceAndCondition(request.UnitPrice, request.Condition);
         if (!await db.Categories.AnyAsync(x => x.Id == request.CategoryId, cancellationToken))
@@ -162,6 +168,7 @@ public sealed class CatalogService(
         product.UnitPrice = newPrice;
         product.UpdatedAtUtc = clock.GetUtcNow().UtcDateTime;
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 
     public async Task SetProductStatusAsync(Guid id, ProductStatus status, CancellationToken cancellationToken)

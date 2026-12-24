@@ -9,6 +9,11 @@
     const conversationId = form.dataset.conversationId;
     const currentUserId = list.dataset.currentUser;
     const isAdmin = list.dataset.admin === "True" || list.dataset.admin === "true";
+    const draftKey = `chat-draft:${conversationId}`;
+    try {
+        body.value = sessionStorage.getItem(draftKey) || body.value;
+        sessionStorage.removeItem(draftKey);
+    } catch { /* Private browsing may disable session storage. */ }
 
     const addMessage = message => {
         if (list.querySelector(`[data-message-id="${message.id}"]`)) return;
@@ -33,9 +38,9 @@
         .withAutomaticReconnect()
         .build();
     connection.on("ReceiveMessage", addMessage);
-    connection.onreconnected(async () => {
-        await connection.invoke("JoinConversation", conversationId);
-        status.textContent = "Conectado";
+    connection.onreconnected(() => {
+        try { sessionStorage.setItem(draftKey, body.value); } catch { /* Reload still restores persisted messages. */ }
+        window.location.reload();
     });
     connection.onclose(() => { status.textContent = "Chat desconectado. Atualize a página para reconectar."; });
 

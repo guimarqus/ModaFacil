@@ -2,9 +2,10 @@
 @model ModaFacil.Pages.Account.LoginModel
 @{
     ViewData["Title"] = "Entrar";
+    var returnUrl = ViewContext.HttpContext.Request.Query["returnUrl"].ToString();
 }
 <h1 class="mb-6 text-2xl font-semibold">Entrar</h1>
-<form method="post" class="space-y-4">
+<form method="post" asp-route-returnUrl="@returnUrl" class="space-y-4">
     <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
     <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" required /></div>
     <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="current-password" required /></div>

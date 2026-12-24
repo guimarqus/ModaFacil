@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore;
 using ModaFacil.Accounts;
 using ModaFacil.Infrastructure.Persistence;
 
@@ -172,5 +173,46 @@ public class EmailVerificationTests
         Assert.True(first.Succeeded);
         Assert.True(retry.Succeeded);
         Assert.Single(factory.Email.Sent);
+    }
+
+    [Fact]
+    public async Task Resend_recovers_an_unconfirmed_account_without_a_code_row()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var verification = scope.ServiceProvider.GetRequiredService<EmailVerificationService>();
+        await verification.RegisterAsync("Ana", "ana@example.test", "69999999999", Password, CancellationToken.None);
+        var db = scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>();
+        db.EmailVerificationCodes.Remove(await db.EmailVerificationCodes.SingleAsync());
+        await db.SaveChangesAsync();
+
+        await verification.ResendAsync("ana@example.test", Password, CancellationToken.None);
+
+        Assert.Equal(2, factory.Email.Sent.Count);
+        Assert.True(await verification.ConfirmAsync("ana@example.test", factory.Email.Sent.Last().Code, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Stale_concurrent_resend_keeps_the_newer_code_and_does_not_throw()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var firstScope = factory.Services.CreateScope();
+        using var secondScope = factory.Services.CreateScope();
+        var first = firstScope.ServiceProvider.GetRequiredService<EmailVerificationService>();
+        var second = secondScope.ServiceProvider.GetRequiredService<EmailVerificationService>();
+        await first.RegisterAsync("Ana", "ana@example.test", "69999999999", Password, CancellationToken.None);
+        await secondScope.ServiceProvider.GetRequiredService<ModaFacilDbContext>()
+            .EmailVerificationCodes.SingleAsync();
+        factory.Clock.Advance(TimeSpan.FromSeconds(60));
+
+        await first.ResendAsync("ana@example.test", Password, CancellationToken.None);
+        await second.ResendAsync("ana@example.test", Password, CancellationToken.None);
+
+        Assert.Equal(2, factory.Email.Sent.Count);
+        using var verifyScope = factory.Services.CreateScope();
+        var verify = verifyScope.ServiceProvider.GetRequiredService<EmailVerificationService>();
+        Assert.True(await verify.ConfirmAsync("ana@example.test", factory.Email.Sent.Last().Code, CancellationToken.None));
     }
 }

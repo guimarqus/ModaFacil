@@ -2,17 +2,23 @@
 @model ModaFacil.Pages.Catalog.DetailsModel
 @{
     ViewData["Title"] = Model.Product.Title;
+    var cover = Model.Product.Images.FirstOrDefault();
+    var productReturnUrl = Url.Page("/Catalog/Details", new { id = Model.Product.Id });
 }
 <a asp-page="/Catalog/Index" class="mb-4 inline-block text-sm underline">Voltar ao catálogo</a>
 
+@if (cover is not null)
+{
+    <img src="/catalog/images/@cover.Id" alt="@Model.Product.Title" class="mb-5 aspect-[4/5] w-full rounded border border-stone-200 bg-white object-contain md:hidden" />
+}
 <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-    <div class="space-y-3">
+    <div class="order-2 space-y-3 md:order-1">
         @foreach (var img in Model.Product.Images)
         {
-            <img src="/catalog/images/@img.Id" alt="@Model.Product.Title" class="w-full rounded border border-stone-200 object-cover" />
+            <img src="/catalog/images/@img.Id" alt="@Model.Product.Title" class="max-h-[32rem] w-full rounded border border-stone-200 bg-white object-contain @(img.Id == cover?.Id ? "hidden md:block" : "block")" />
         }
     </div>
-    <div class="space-y-4">
+    <div class="order-1 space-y-4 md:order-2">
         <div>
             <div class="text-sm text-stone-500">@Model.Product.CategoryName · @Model.Product.BrandName</div>
             <h1 class="text-2xl font-semibold">@Model.Product.Title</h1>
@@ -35,9 +41,16 @@
             </ul>
         </div>
 
-        <form method="post" asp-page="/Conversations/Index" asp-page-handler="Start">
-            <input type="hidden" name="productId" value="@Model.Product.Id" />
-            <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Conversar sobre esta peça</button>
-        </form>
+        @if (User.Identity?.IsAuthenticated == true)
+        {
+            <form method="post" asp-page="/Conversations/Index" asp-page-handler="Start">
+                <input type="hidden" name="productId" value="@Model.Product.Id" />
+                <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Conversar sobre esta peça</button>
+            </form>
+        }
+        else
+        {
+            <a asp-page="/Account/Login" asp-route-returnUrl="@productReturnUrl" class="inline-block rounded bg-stone-900 px-4 py-2 text-sm text-white">Entrar para conversar sobre esta peça</a>
+        }
     </div>
 </div>
