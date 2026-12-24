@@ -59,4 +59,33 @@ public class ManualPaymentRecordTests
         Assert.Equal("ESTORNO-456", refunded.RefundReference);
         Assert.NotNull(refunded.RefundRecordedAtUtc);
     }
+
+    [Fact]
+    public async Task Payment_is_rejected_until_customer_confirms_order()
+    {
+        using var factory = new TestApplicationFactory();
+        using var scope = factory.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var conversations = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        var offers = scope.ServiceProvider.GetRequiredService<OfferService>();
+        var payments = scope.ServiceProvider.GetRequiredService<PaymentService>();
+        var db = scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>();
+
+        var category = await catalog.CreateCategoryAsync("Saias", CancellationToken.None);
+        var product = await catalog.CreateProductAsync(new CreateProductRequest(
+            "Saia", "Desc", "Farm", category.Id, ProductCondition.Excelente, 100m, "admin-1"), CancellationToken.None);
+        var variant = await catalog.AddVariantAsync(product.Id, "M", "Azul", 1, CancellationToken.None);
+        await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+        await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+        var conversation = await conversations.GetOrCreateAsync(product.Id, "cust-1", CancellationToken.None);
+        var offer = await offers.CreateOfferAsync(conversation.Id, "cust-1", variant.Id, 1, 100m, CancellationToken.None);
+        await offers.AcceptOfferAsync(offer.Id, "admin-1", CancellationToken.None);
+        var sale = Assert.Single(db.Sales);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => payments.RecordExternalPaymentAsync(
+            sale.Id, "admin-1", 100m, PaymentChannel.Presencial, "Pix", null, CancellationToken.None));
+
+        Assert.Empty(db.PaymentRecords);
+        Assert.Equal(SaleStatus.ReservedAwaitingOrderDetails, sale.Status);
+    }
 }

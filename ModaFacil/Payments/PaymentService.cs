@@ -17,35 +17,58 @@ public sealed class PaymentService(ModaFacilDbContext db, TimeProvider clock)
     {
         if (amount <= 0)
             throw new ArgumentOutOfRangeException(nameof(amount), "O valor do pagamento deve ser maior que zero.");
+        if (!Enum.IsDefined(channel))
+            throw new ArgumentOutOfRangeException(nameof(channel), "Canal de pagamento inválido.");
+        method = NormalizeOptional(method, 60, nameof(method));
+        externalReference = NormalizeOptional(externalReference, 120, nameof(externalReference));
 
         var sale = await db.Sales
             .Include(x => x.Reservation)
             .SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken)
             ?? throw new InvalidOperationException("Pedido não encontrado.");
-        if (sale.Status is SaleStatus.Cancelled or SaleStatus.Completed)
-            throw new InvalidOperationException("Não é possível registrar pagamento para pedido cancelado ou concluído.");
+        if (sale.Status is not (SaleStatus.OrderConfirmedWhatsAppReady or SaleStatus.AwaitingExternalPayment)
+            || sale.Reservation is not { Status: ReservationStatus.Active })
+            throw new InvalidOperationException("O pagamento só pode ser registrado para um pedido confirmado com reserva ativa.");
         if (decimal.Round(amount, 2) != sale.TotalAmount)
             throw new InvalidOperationException($"O valor informado deve ser igual ao total acordado (R$ {sale.TotalAmount:N2}).");
 
-        var hasConfirmed = await db.PaymentRecords.AnyAsync(
-            x => x.SaleId == saleId && x.Status == PaymentRecordStatus.Confirmed, cancellationToken);
-        if (hasConfirmed)
-            throw new InvalidOperationException("Já existe um pagamento confirmado para este pedido.");
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+
+        if (db.Database.IsRelational())
+        {
+            var changed = await db.Sales
+                .Where(x => x.Id == saleId
+                    && (x.Status == SaleStatus.OrderConfirmedWhatsAppReady || x.Status == SaleStatus.AwaitingExternalPayment)
+                    && x.Reservation != null && x.Reservation.Status == ReservationStatus.Active
+                    && !db.PaymentRecords.Any(p => p.SaleId == saleId))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Status, SaleStatus.PaidAwaitingMeeting), cancellationToken);
+            if (changed != 1)
+                throw new InvalidOperationException("O pagamento já foi registrado ou o pedido não está elegível.");
+            sale.Status = SaleStatus.PaidAwaitingMeeting;
+        }
+        else
+        {
+            if (await db.PaymentRecords.AnyAsync(x => x.SaleId == saleId, cancellationToken))
+                throw new InvalidOperationException("Já existe um pagamento registrado para este pedido.");
+            sale.Status = SaleStatus.PaidAwaitingMeeting;
+        }
 
         var record = new PaymentRecord
         {
             SaleId = saleId,
             Amount = sale.TotalAmount,
             ArrangementChannel = channel,
-            Method = string.IsNullOrWhiteSpace(method) ? null : method.Trim(),
-            ExternalReference = string.IsNullOrWhiteSpace(externalReference) ? null : externalReference.Trim(),
+            Method = method,
+            ExternalReference = externalReference,
             Status = PaymentRecordStatus.Confirmed,
             CreatedAtUtc = clock.GetUtcNow().UtcDateTime,
             RecordedByAdminId = adminUserId
         };
-        sale.Status = SaleStatus.PaidAwaitingMeeting;
         db.PaymentRecords.Add(record);
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return record;
     }
 
@@ -63,8 +86,16 @@ public sealed class PaymentService(ModaFacilDbContext db, TimeProvider clock)
         record.Status = PaymentRecordStatus.RefundRecorded;
         record.RefundRecordedAtUtc = clock.GetUtcNow().UtcDateTime;
         record.RefundRecordedByAdminId = adminUserId;
-        record.RefundReference = string.IsNullOrWhiteSpace(refundReference) ? null : refundReference.Trim();
-        await db.SaveChangesAsync(cancellationToken);
+        record.RefundReference = NormalizeOptional(refundReference, 120, nameof(refundReference));
+        record.Version = Guid.NewGuid();
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new InvalidOperationException("O reembolso já foi registrado por outra operação.");
+        }
         return record;
     }
 
@@ -78,5 +109,13 @@ public sealed class PaymentService(ModaFacilDbContext db, TimeProvider clock)
             .OrderByDescending(x => x.CreatedAtUtc)
             .ToListAsync(cancellationToken);
         return records.GroupBy(x => x.SaleId).ToDictionary(g => g.Key, g => g.ToList());
+    }
+
+    private static string? NormalizeOptional(string? value, int maxLength, string parameterName)
+    {
+        var trimmed = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (trimmed?.Length > maxLength)
+            throw new ArgumentException($"O campo deve ter no máximo {maxLength} caracteres.", parameterName);
+        return trimmed;
     }
 }

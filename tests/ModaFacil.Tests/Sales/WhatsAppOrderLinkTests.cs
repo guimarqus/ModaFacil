@@ -63,7 +63,7 @@ public class WhatsAppOrderLinkTests
 
         Assert.StartsWith("https://wa.me/5569992117425?text=", result.WhatsAppUrl);
         var updated = await db.Sales.FindAsync(sale.Id);
-        Assert.Equal(SaleStatus.OrderConfirmedWhatsAppReady, updated!.Status);
+        Assert.Equal(SaleStatus.AwaitingExternalPayment, updated!.Status);
         Assert.Equal("Loja Centro", updated.MeetingLocation);
         Assert.NotNull(updated.OrderConfirmedAtUtc);
     }

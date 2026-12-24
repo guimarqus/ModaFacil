@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using ModaFacil.Infrastructure.Persistence;
@@ -27,14 +28,14 @@ public sealed class ReservationService(
             ?? throw new InvalidOperationException("Pedido não encontrado.");
         if (sale.CustomerId != customerId)
             throw new UnauthorizedAccessException("Você não pode confirmar este pedido.");
-        if (sale.Status is not (SaleStatus.ReservedAwaitingOrderDetails or SaleStatus.OrderConfirmedWhatsAppReady))
+        if (sale.Status is not (SaleStatus.ReservedAwaitingOrderDetails or SaleStatus.OrderConfirmedWhatsAppReady or SaleStatus.AwaitingExternalPayment))
             throw new InvalidOperationException("Este pedido não pode ser confirmado no estado atual.");
         if (sale.Reservation is not { Status: ReservationStatus.Active })
             throw new InvalidOperationException("A reserva deste pedido não está ativa.");
 
         sale.MeetingLocation = location;
         sale.OrderConfirmedAtUtc ??= clock.GetUtcNow().UtcDateTime;
-        sale.Status = SaleStatus.OrderConfirmedWhatsAppReady;
+        sale.Status = SaleStatus.AwaitingExternalPayment;
         await db.SaveChangesAsync(cancellationToken);
 
         var variation = sale.ProductVariant is null ? "-" : $"{sale.ProductVariant.Size} / {sale.ProductVariant.Color}";
@@ -126,9 +127,14 @@ public sealed class ReservationService(
         Reservation reservation, ReservationStatus targetStatus, string? adminUserId, string reason, CancellationToken cancellationToken)
     {
         var now = clock.GetUtcNow().UtcDateTime;
-        await using var tx = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(cancellationToken)
+        await using var tx = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
             : null;
+
+        if (await db.PaymentRecords.AnyAsync(
+            x => x.SaleId == reservation.SaleId && x.Status == ModaFacil.Payments.PaymentRecordStatus.Confirmed,
+            cancellationToken))
+            throw new InvalidOperationException("Pedido pago precisa seguir o fluxo de cancelamento e reembolso.");
 
         if (db.Database.IsRelational())
         {
@@ -142,6 +148,9 @@ public sealed class ReservationService(
                 cancellationToken);
             if (updatedRes != 1)
                 throw new InvalidOperationException("A reserva já foi alterada.");
+            var reservationEntry = db.Entry(reservation);
+            reservationEntry.Property(x => x.Version).OriginalValue = newVersion;
+            reservation.Version = newVersion;
 
             var saleUpdated = targetStatus == ReservationStatus.ReleasedByCustomerCancellation
                 ? await db.Database.ExecuteSqlInterpolatedAsync(
@@ -156,6 +165,7 @@ public sealed class ReservationService(
                     UPDATE "Sales"
                     SET "Status" = {(int)SaleStatus.Cancelled}, "CancelledAtUtc" = {now}
                     WHERE "Id" = {reservation.SaleId} AND "Status" <> 5
+                      AND NOT EXISTS (SELECT 1 FROM "PaymentRecords" WHERE "SaleId" = {reservation.SaleId} AND "Status" = {(int)ModaFacil.Payments.PaymentRecordStatus.Confirmed})
                     """,
                     cancellationToken);
             if (saleUpdated != 1)
@@ -171,11 +181,15 @@ public sealed class ReservationService(
                 cancellationToken);
 
             if (tx is not null) await tx.CommitAsync(cancellationToken);
-            db.ChangeTracker.Clear();
             reservation.Status = targetStatus;
             reservation.ReleasedAtUtc = now;
             reservation.ReleasedByAdminId = adminUserId;
             reservation.ReleaseReason = reason;
+            if (reservation.Sale is not null)
+            {
+                reservation.Sale.Status = SaleStatus.Cancelled;
+                reservation.Sale.CancelledAtUtc = now;
+            }
             return;
         }
 

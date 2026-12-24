@@ -1,15 +1,15 @@
-# Modelo de dados proposto — ModaFácil
+# Modelo de dados implementado — ModaFácil
 
-**Status:** PostgreSQL e Identity aprovados na Fase 2; tabelas dos módulos posteriores continuam propostas.
+**Status:** PostgreSQL, Identity e tabelas das Fases 1–7 implementados. A migration mais recente é `AddSaleCompletionAndAftercare`.
 
 **Requisitos fonte:** [`AGENTS.md`](../AGENTS.md). Regras de domínio devem permanecer no projeto único `ModaFacil`; EF Core mapeia persistência.
 
 ## Princípios
 
 - Um banco relacional é a fonte de verdade para catálogo, ofertas, estoque, pagamentos registrados e histórico de devolução.
-- IDs internos são GUID/UUID ou o tipo padrão do provedor, a escolher junto com o banco. Valores monetários são `decimal`, nunca ponto flutuante.
+- IDs internos são GUID/UUID. Valores monetários são `decimal(12,2)`, nunca ponto flutuante.
 - Preços são persistidos em moeda local (BRL), com precisão de duas casas; a moeda pode ser fixa no MVP.
-- Datas são gravadas em UTC. O fuso da loja define o fim do dia para reserva e ainda precisa ser escolhido/configurado.
+- Datas são gravadas em UTC. O fuso da operação é configurado em `Store:TimeZoneId`; confirmar o fuso antes de produção.
 - O estado é explícito e as transições são validadas no servidor.
 - Não incluir tabelas de comissão, consignante, troca ou marketplace no MVP.
 - Pagamentos são combinados fora do sistema; não coletar ou armazenar dados de cartão.
@@ -22,7 +22,7 @@ Identidade e perfil. Campos de produto: nome de exibição, telefone obrigatóri
 
 `EmailVerificationCode` guarda hash e salt do código, envio, expiração, contador de tentativas, consumo e token de concorrência. Há no máximo um registro por usuário; o novo envio substitui o anterior.
 
-Papéis propostos: `Customer` e `Admin`. Registro público só cria `Customer`; criação do primeiro Admin é bootstrap controlado, não endpoint público.
+Papéis `Customer` e `Admin`. Registro público só cria `Customer`; o primeiro Admin é criado por bootstrap controlado, não por endpoint público.
 
 ### `Category`
 
@@ -35,7 +35,7 @@ Papéis propostos: `Customer` e `Admin`. Registro público só cria `Customer`; 
 - `Id`, `Title` (obrigatório, aprovado na Fase 3), `Description`, `BrandName`, `CategoryId`.
 - `Condition`: enum/código para NovoComEtiqueta, NovoSemEtiqueta, Excelente, Bom, ComMarcasDeUso.
 - `UnitPrice` (BRL, decimal(12,2)), `Status`, `CreatedAtUtc`, `UpdatedAtUtc`, `PublishedAtUtc`, `CreatedByUserId`.
-- Status propostos: Draft, Published, Hidden, Archived.
+- Status implementados: Draft, Published, Hidden, Archived.
 - Índices para status, categoria, marca normalizada e preço; busca textual simples inicialmente, sem mecanismo externo.
 - `BrandName` como texto normalizado no MVP, em vez de tabela de marcas, salvo necessidade de vocabulário controlado.
 
@@ -66,7 +66,7 @@ Relações: Product 1:N Conversation; Customer/ApplicationUser 1:N Conversation;
 
 - `Id`, `ConversationId`, `ProductVariantId`, `CustomerId`, `Quantity`, `ProposedUnitPrice`, `Status`, `CreatedAtUtc`, `DecisionAtUtc`, `DecidedByAdminId`.
 - `AcceptedUnitPrice` é snapshot do preço aceito para preservar a transação.
-- Status propostos: Pending, Accepted, Rejected, CancelledByCustomer.
+- Status implementados: Pending, Accepted, Rejected, CancelledByCustomer.
 - Não existe contraoferta no MVP.
 - Oferta pendente não reserva estoque. Aceite só é persistido junto com criação da reserva.
 - Uma oferta pode apontar para quantidade maior que 1; quantidade disponível deve ser validada na aceitação.
@@ -83,41 +83,25 @@ Relações: Product 1:N Conversation; Customer/ApplicationUser 1:N Conversation;
 - Ao passar o prazo, a disponibilidade não é liberada automaticamente. A aplicação sinaliza reserva vencida pendente de ação administrativa; Admin precisa cancelar/liberar.
 - Cancelamento do cliente antes do pagamento libera a quantidade na mesma transação que cancela a negociação.
 - Conclusão da venda baixa saldo físico e encerra a reserva.
-- A representação separada de Sale/Reservation é proposta; pode ser condensada se a UI e os estados aprovados forem simples.
+- Sale e Reservation são entidades separadas; a reserva tem unicidade por venda e controla o saldo reservado.
 
 ### `PaymentRecord`
 
-- `Id`, `SaleId`, `Amount`, `ArrangementChannel` (WhatsApp ou Presencial), `Method` (opcional até a lista de métodos ser definida), `Status`, `ExternalReference` (opcional e não sensível), `CreatedAtUtc`, `RecordedByAdminId`, `RefundRecordedAtUtc`, `RefundReference`.
+- `Id`, `SaleId` (único), `Amount`, `ArrangementChannel` (WhatsApp ou Presencial), `Method` (texto opcional), `Status`, `ExternalReference` (opcional e não sensível), `CreatedAtUtc`, `RecordedByAdminId`, `RefundRecordedAtUtc`, `RefundRecordedByAdminId`, `RefundReference`, `Version`.
 - Cliente e equipe combinam pagamento fora do ModaFácil; o sistema não cria checkout Pix/cartão e não chama gateway.
 - Admin registra manualmente pagamento confirmado e eventual reembolso externo. Abrir WhatsApp ou confirmar pedido não altera o pagamento para confirmado.
-- A lista de meios aceitos, comprovantes necessários e suporte a pagamento parcial ainda precisam ser definidos.
+- O serviço aceita um registro pelo valor total acordado; lista de métodos/comprovantes operacionais ainda precisa ser definida.
 - Não persistir conteúdo de cartão, senha de banco ou credenciais.
 
-### `CancellationRequest`
+### `SaleAftercareRequest` e `SaleEvent`
 
-- `Id`, `SaleId`, `RequestedByUserId`, `Reason`, `Status`, `RequestedAtUtc`, `DecidedAtUtc`, `DecidedByAdminId`, `RefundRecordedAtUtc`, `RefundReference`.
-- Customer pode pedir cancelamento depois de pago e antes do encontro; Admin decide.
-- Admin também pode cancelar uma negociação em qualquer etapa.
-- Quando aprovado e pago, equipe executa reembolso externamente e registra o resultado no sistema.
-- O efeito exato no saldo antes de o reembolso manual ocorrer ainda é uma decisão de negócio pendente. Recomendação: só soltar reserva quando Admin aprovar o cancelamento; registrar refund pendente separadamente.
+- `SaleAftercareRequest`: `Id`, `SaleId`, `CustomerId`, `Type` (Cancellation/Return), `Reason`, `Status`, autor/data da decisão, recebimento, inspeção, conservação, observação e token de concorrência.
+- Customer pode pedir cancelamento após pagamento e antes da conclusão; Admin decide. A reserva só é liberada ao registrar o reembolso externo realizado.
+- Customer pode pedir devolução após conclusão, sem prazo automático. Admin decide caso a caso, registra o reembolso externo antes da inspeção e só então decide se repõe o saldo.
+- Índice parcial único permite no máximo uma solicitação ativa do mesmo tipo por venda; solicitações recusadas/encerradas permanecem no histórico.
+- `SaleEvent`: tipo, ator, detalhes limitados e instante UTC para registrar alterações de local, conclusão e decisões de pós-venda.
 
-### `ReturnRequest` e `ReturnInspection`
-
-`ReturnRequest`: `Id`, `SaleId`, `CustomerId`, `Reason`, `Status`, `RequestedAtUtc`, `DecidedAtUtc`, `DecidedByAdminId`, `RefundRecordedAtUtc`, `RefundReference`, `ItemReceivedAtUtc`.
-
-`ReturnInspection`: `Id`, `ReturnRequestId`, `InspectedByAdminId`, `InspectedAtUtc`, `Condition`, `Notes`, `RestockApproved`.
-
-- Cliente pode solicitar depois da venda concluída; sistema não aplica prazo limite.
-- Admin analisa caso a caso.
-- Se aprovado, Admin registra reembolso antes da inspeção física.
-- Após a aprovação, a peça permanece fora do saldo disponível até recebimento e inspeção.
-- A inspeção define se a unidade pode voltar ao saldo físico; decisão e motivo ficam registrados.
-
-### `Meeting` (opcional, proposta)
-
-`Id`, `SaleId`, `Kind` (Store ou AgreedElsewhere), `AddressOrInstructions`, `CreatedByAdminId`.
-
-Como existe local fixo e alternativa caso a caso, um registro simples por venda é suficiente. Endereço e horários da loja ainda não foram fornecidos. Se a operação não precisar de histórico separado, os campos podem ficar em Sale até aparecer necessidade.
+`Sale.MeetingLocation` guarda o local confirmado e a trilha `SaleEvent` conserva alterações feitas pela equipe. Endereço fixo e horários não foram fornecidos, então a aplicação não inventa valores.
 
 ## Relacionamentos principais
 
@@ -134,16 +118,14 @@ erDiagram
   ProductVariant ||--o{ Offer : objeto
   Offer ||--o| Sale : aceita_em
   Sale ||--o| Reservation : reserva
-  Sale ||--o{ Payment : recebe
-  Sale ||--o{ CancellationRequest : pode_ter
-  Sale ||--o{ ReturnRequest : pode_ter
-  ReturnRequest ||--o| ReturnInspection : inspecionada
-  Sale ||--o| Meeting : combina
+  Sale ||--o| PaymentRecord : recebe
+  Sale ||--o{ SaleAftercareRequest : acompanha
+  Sale ||--o{ SaleEvent : audita
 ```
 
-O diagrama expressa proposta. Restrições de cardinalidade para pedidos repetidos de cancelamento/devolução serão definidas ao escolher o fluxo de UI.
+O índice parcial permite no máximo uma solicitação ativa de cada tipo por venda; solicitações recusadas e finalizadas permanecem no histórico.
 
-## Estados de negócio propostos
+## Estados de negócio implementados
 
 As enumerações são recomendação de persistência e podem mudar durante o refinamento, sem alterar regras confirmadas.
 
@@ -171,11 +153,12 @@ O estado `AwaitingAdminRelease` pode ser derivado de `ExpiresAtUtc <= now` enqua
 ### Venda e pagamento
 
 ```text
-ReservedAwaitingOrderDetails -> OrderConfirmedWhatsAppReady -> AwaitingExternalPayment -> PaidAwaitingMeeting -> Completed
-ReservedAwaitingOrderDetails/OrderConfirmedWhatsAppReady/AwaitingExternalPayment -> Cancelled
-PaidAwaitingMeeting -> CancellationRequested -> Cancelled (Admin decide)
-Completed -> ReturnRequested -> ReturnApprovedAwaitingItem -> RefundRecordedAwaitingInspection -> Inspected
-Completed -> ReturnRequested -> ReturnRejected
+ReservedAwaitingOrderDetails -> AwaitingExternalPayment -> PaidAwaitingMeeting -> Completed
+ReservedAwaitingOrderDetails/AwaitingExternalPayment -> Cancelled
+PaidAwaitingMeeting -> Cancellation request Pending -> ApprovedAwaitingRefund -> Cancelled
+PaidAwaitingMeeting -> Cancellation request Rejected
+Completed -> Return request Pending -> ApprovedAwaitingRefund -> RefundedAwaitingInspection -> InspectedRestocked/InspectedNotRestocked
+Completed -> Return request Rejected
 ```
 
 `OrderConfirmedWhatsAppReady` só representa que os dados foram confirmados no ModaFácil e que a URL do rascunho foi gerada. Não representa que a mensagem foi enviada. O pagamento ocorre fora do sistema; Admin registra confirmação externa manualmente. O registro de pagamento possui estado separado: Confirmed e RefundRecorded; não há checkout nem estado de webhook.
@@ -202,9 +185,9 @@ Recomendação:
 6. Em cancelamento pré-pagamento, reduzir `ReservedQuantity` atomicamente. Em conclusão, reduzir `ReservedQuantity` e `OnHandQuantity` na mesma transação. Em devolução, não aumentar estoque antes da inspeção.
 7. Não implementar lock distribuído, cache de saldo ou job de expiração no MVP.
 
-O comando SQL exato fica para após a seleção do provider. Uma trava somente em memória não é suficiente porque não protege mais de uma instância/processo nem sobrevive a reinícios.
+O caminho PostgreSQL usa updates condicionais em transações. `SemaphoreSlim` só existe no ramo de testes EF InMemory e não é tratado como evidência de produção. Testes separados usam dois DbContexts/conexões e bancos descartáveis PostgreSQL.
 
-## Índices e constraints propostos
+## Índices e constraints implementados
 
 - `ProductVariant(ProductId, Size, Color)` único, sujeito à regra de variantes repetidas.
 - `ProductImage(ProductId, SortOrder)` único.
@@ -212,10 +195,11 @@ O comando SQL exato fica para após a seleção do provider. Uma trava somente e
 - `Offer(Status, CreatedAtUtc)`, `Offer(CustomerId, CreatedAtUtc)`.
 - `Reservation(Status, ExpiresAtUtc)`, `Reservation(ProductVariantId)`.
 - `Sale(OrderNumber)` único.
-- Índice em `PaymentRecord(SaleId, CreatedAtUtc)` para histórico administrativo.
+- `PaymentRecord(SaleId)` único: um pagamento integral por venda, com reembolso registrado na mesma linha.
+- Índice parcial único de solicitação ativa por `(SaleId, Type)`.
 - `Sale(OfferId)` único; `Reservation(SaleId)` único.
 - Checks para saldo não negativo, quantidade maior que zero, preço e valor não negativos e imagem com bytes <= 8 MB.
-- A regra de no máximo oito imagens pode ser garantida no serviço de catálogo dentro de transação; contagem não é facilmente expressa como `CHECK` SQL comum.
+- O limite de oito imagens é validado no serviço sob transação serializável; bytes têm `CHECK` de 1 a 8 MiB.
 
 ## Busca, migrações e backup
 

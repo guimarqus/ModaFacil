@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Http.Features;
 using ModaFacil.Accounts;
 using ModaFacil.Catalog;
 using ModaFacil.Conversations;
@@ -36,6 +37,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 });
 builder.Services.AddAntiforgery(options => options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
     ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always);
+builder.Services.Configure<FormOptions>(options => options.MultipartBodyLengthLimit = 9 * 1024 * 1024);
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("AdminOnly", policy => policy.RequireRole(AccountRoles.Admin))
     .AddPolicy("CustomerVerified", policy => policy.Requirements.Add(new CustomerVerifiedRequirement()));
@@ -47,6 +49,8 @@ builder.Services.AddScoped<ConversationService>();
 builder.Services.AddScoped<OfferService>();
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<PaymentService>();
+builder.Services.AddScoped<SaleCompletionService>();
+builder.Services.AddScoped<SaleAftercareService>();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddRazorPages();
@@ -65,7 +69,7 @@ var app = builder.Build();
 if (args.Contains("--bootstrap-admin", StringComparer.Ordinal))
 {
     await AdminBootstrap.RunAsync(app.Services);
-    await CatalogSeed.SeedCategoriesAsync(app.Services);
+        await CatalogSeed.SeedCategoriesAsync(app.Services);
     return;
 }
 

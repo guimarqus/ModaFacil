@@ -79,7 +79,7 @@ public sealed class EmailVerificationService(
         if (existing is not null && clock.GetUtcNow().UtcDateTime < existing.SentAtUtc.AddSeconds(60))
             return;
 
-        await SendCodeForUserAsync(user, cancellationToken);
+        await SendCodeForUserAsync(user, cancellationToken, existing?.Version, requireExisting: true);
     }
 
     public async Task<bool> ConfirmAsync(string email, string code, CancellationToken cancellationToken)
@@ -117,10 +117,16 @@ public sealed class EmailVerificationService(
         }
     }
 
-    private async Task SendCodeForUserAsync(ApplicationUser user, CancellationToken cancellationToken)
+    private async Task SendCodeForUserAsync(
+        ApplicationUser user, CancellationToken cancellationToken, Guid? expectedVersion = null, bool requireExisting = false)
     {
         var now = clock.GetUtcNow().UtcDateTime;
         var record = await db.EmailVerificationCodes.SingleOrDefaultAsync(x => x.UserId == user.Id, cancellationToken);
+        if (requireExisting && record is null)
+            return;
+        if (expectedVersion is { } version
+            && (record?.Version != version || now < record.SentAtUtc.AddSeconds(60)))
+            return;
         string code;
         do
         {

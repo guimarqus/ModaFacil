@@ -22,6 +22,7 @@ Usar PostgreSQL com o provider Npgsql para EF Core. Hospedagem e serviço gerenc
 - Aceite de oferta e reserva são implementados com transação e update condicional no provider escolhido.
 - Testes de concorrência usam o mesmo tipo de banco que produção.
 - Migrações EF Core ficam versionadas.
+- Testes de concorrência usam bancos descartáveis PostgreSQL e contextos independentes; o provider InMemory não conta como prova de concorrência real.
 
 ## Pendência
 

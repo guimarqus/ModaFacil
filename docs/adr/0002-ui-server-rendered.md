@@ -16,7 +16,7 @@ O produto precisa funcionar em computador e celular. O proprietário conhece .NE
 
 ## Decisão
 
-Usar Razor Pages no projeto ASP.NET Core e Tailwind CSS compilado para um arquivo estático. Endpoints JSON e SignalR serão adicionados somente quando os módulos futuros precisarem deles.
+Usar Razor Pages no projeto ASP.NET Core e Tailwind CSS compilado para arquivo estático. O chat usa SignalR na mesma aplicação; seus assets de cliente são servidos localmente.
 
 ## Consequências
 

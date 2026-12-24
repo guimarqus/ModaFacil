@@ -60,8 +60,21 @@ public sealed class Sale
     public DateTime CreatedAtUtc { get; set; }
     public DateTime? OrderConfirmedAtUtc { get; set; }
     public DateTime? CompletedAtUtc { get; set; }
+    public string? CompletedByAdminId { get; set; }
     public DateTime? CancelledAtUtc { get; set; }
     public Reservation? Reservation { get; set; }
+    public List<SaleEvent> Events { get; set; } = [];
+}
+
+public sealed class SaleEvent
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid SaleId { get; set; }
+    public Sale? Sale { get; set; }
+    public required string Type { get; set; }
+    public required string ActorUserId { get; set; }
+    public string? Details { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
 }
 
 public sealed class Reservation

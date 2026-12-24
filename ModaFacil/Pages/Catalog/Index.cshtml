@@ -6,18 +6,18 @@
 <h1 class="mb-4 text-2xl font-semibold">Catálogo</h1>
 
 <form method="get" class="mb-6 grid grid-cols-1 gap-3 rounded border border-stone-200 bg-white p-4 sm:grid-cols-3">
-    <input name="Q" value="@Model.Q" placeholder="Buscar peça ou marca" class="rounded border p-2 text-sm" />
-    <select name="CategoryId" class="rounded border p-2 text-sm">
+    <label class="text-sm">Buscar peça ou marca<input name="Q" value="@Model.Q" class="mt-1 w-full rounded border p-2 text-sm" /></label>
+    <label class="text-sm">Categoria<select name="CategoryId" class="mt-1 w-full rounded border p-2 text-sm">
         <option value="">Todas as categorias</option>
         @foreach (var category in Model.Categories)
         {
             <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
         }
-    </select>
-    <input name="Size" value="@Model.Size" placeholder="Tamanho (ex.: P, M, G)" class="rounded border p-2 text-sm" />
-    <input name="Brand" value="@Model.Brand" placeholder="Marca" class="rounded border p-2 text-sm" />
-    <input name="MinPrice" value="@Model.MinPrice" type="number" step="0.01" min="0" placeholder="Preço mínimo" class="rounded border p-2 text-sm" />
-    <input name="MaxPrice" value="@Model.MaxPrice" type="number" step="0.01" min="0" placeholder="Preço máximo" class="rounded border p-2 text-sm" />
+    </select></label>
+    <label class="text-sm">Tamanho<input name="Size" value="@Model.Size" class="mt-1 w-full rounded border p-2 text-sm" /></label>
+    <label class="text-sm">Marca<input name="Brand" value="@Model.Brand" class="mt-1 w-full rounded border p-2 text-sm" /></label>
+    <label class="text-sm">Preço mínimo (R$)<input name="MinPrice" value="@Model.MinPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
+    <label class="text-sm">Preço máximo (R$)<input name="MaxPrice" value="@Model.MaxPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
     <div class="sm:col-span-3 flex gap-3">
         <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Filtrar</button>
         <a asp-page="/Catalog/Index" class="px-4 py-2 text-sm underline">Limpar</a>

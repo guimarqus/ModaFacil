@@ -75,11 +75,58 @@ public class ConversationPageTests
         });
         Assert.Equal(HttpStatusCode.Redirect, startResp.StatusCode);
         Assert.Contains("/Conversations/Details/", startResp.Headers.Location?.ToString());
+        var detailsHtml = await customerClient.GetStringAsync(startResp.Headers.Location!.ToString());
+        Assert.Contains("messageForm", detailsHtml);
+        Assert.Contains("/lib/signalr/signalr.min.js", detailsHtml);
+        Assert.Contains("/js/chat.js", detailsHtml);
 
         using var adminClient = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         await LoginAsync(adminClient, "admin@example.test", "SenhaForte123!");
         var adminHtml = await adminClient.GetStringAsync("/Admin/Conversations");
         Assert.Contains("Vestido Azul", adminHtml);
+    }
+
+    [Fact]
+    public async Task Customer_cannot_read_another_customers_conversation_over_http()
+    {
+        using var factory = new TestApplicationFactory();
+        using var ownerClient = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        using var otherClient = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        Guid conversationId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+            foreach (var (email, name) in new[] { ("owner@example.test", "Dona"), ("other@example.test", "Outra") })
+            {
+                var customer = new ApplicationUser { UserName = email, Email = email, DisplayName = name, PhoneNumber = "69991112222", EmailConfirmed = true };
+                Assert.True((await users.CreateAsync(customer, "SenhaForte123!")).Succeeded);
+                Assert.True((await users.AddToRoleAsync(customer, AccountRoles.Customer)).Succeeded);
+            }
+
+            var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+            var conversations = scope.ServiceProvider.GetRequiredService<ModaFacil.Conversations.ConversationService>();
+            var category = await catalog.CreateCategoryAsync("Saias", CancellationToken.None);
+            var product = await catalog.CreateProductAsync(new CreateProductRequest(
+                "Saia", "Descrição", "Loja", category.Id, ProductCondition.Bom, 50m, "admin"), CancellationToken.None);
+            await catalog.AddVariantAsync(product.Id, "M", "Preto", 1, CancellationToken.None);
+            await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+            await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+            conversationId = (await conversations.GetOrCreateAsync(product.Id, (await users.FindByEmailAsync("owner@example.test"))!.Id, CancellationToken.None)).Id;
+        }
+
+        await LoginAsync(otherClient, "other@example.test", "SenhaForte123!");
+        var response = await otherClient.GetAsync($"/Conversations/Details/{conversationId}");
+        Assert.Equal(HttpStatusCode.Found, response.StatusCode);
+        Assert.Contains("/Account/AccessDenied", response.Headers.Location?.ToString());
+
+        var paymentPost = await PostFormAsync(otherClient, "/Conversations", $"/Conversations/Details/{conversationId}?handler=RecordPayment", new()
+        {
+            ["saleId"] = Guid.NewGuid().ToString(),
+            ["amount"] = "50",
+            ["channel"] = "1"
+        });
+        Assert.Equal(HttpStatusCode.Found, paymentPost.StatusCode);
+        Assert.Contains("/Account/AccessDenied", paymentPost.Headers.Location?.ToString());
     }
 
     private static async Task LoginAsync(HttpClient client, string email, string password)

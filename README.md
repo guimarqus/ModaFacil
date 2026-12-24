@@ -1,5 +1,5 @@
 # ModaFácil
 
-Aplicação ASP.NET Core em .NET 10. A Fase 2 inclui contas, confirmação de e-mail e persistência PostgreSQL.
+Aplicação ASP.NET Core em .NET 10 para catálogo, conversa SignalR, ofertas, reservas, pagamento externo registrado pela equipe e pós-venda.
 
-Para configurar banco local, aplicar a migration e criar o primeiro administrador, consulte [docs/PHASE2_OPERATIONS.md](docs/PHASE2_OPERATIONS.md).
+Para configurar identidade e banco local, consulte [docs/PHASE2_OPERATIONS.md](docs/PHASE2_OPERATIONS.md). O estado das fases, a auditoria e as pendências estão em [docs/AUDIT_REPORT.md](docs/AUDIT_REPORT.md).

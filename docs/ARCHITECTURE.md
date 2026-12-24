@@ -1,6 +1,6 @@
 # Arquitetura do MVP do ModaFácil
 
-**Status:** arquitetura modular aprovada; escolhas de UI, banco e identidade aprovadas na Fase 2. Módulos futuros continuam planejados.
+**Status:** monólito modular aprovado; Fases 1–7 implementadas. Provedores de produção de e-mail e imagens, hospedagem e operação seguem pendentes.
 
 **Fonte dos requisitos:** [`AGENTS.md`](../AGENTS.md), na raiz Git do repositório.
 
@@ -10,7 +10,7 @@
 - A aplicação declara `Microsoft.AspNetCore.OpenApi` 10.0.14.
 - `ModaFacil.slnx` é a solução canônica e inclui a aplicação e `tests/ModaFacil.Tests`.
 - `tests/ModaFacil.Tests` usa xUnit e `Microsoft.AspNetCore.Mvc.Testing` para verificar a inicialização HTTP da aplicação.
-- A Fase 2 acrescentou DbContext, migration inicial, Identity, páginas Razor de conta, Tailwind compilado e e-mail local de desenvolvimento. O endpoint de exemplo `WeatherForecast` permanece removido. Catálogo e demais módulos de negócio ainda não foram implementados.
+- A aplicação contém Identity, catálogo, imagens locais em desenvolvimento, conversas/SignalR, ofertas, reservas, pagamentos externos, conclusão e pós-venda. As migrations estão versionadas em `ModaFacil/Infrastructure/Persistence/Migrations/`.
 - A arquitetura de alto nível foi aprovada: aplicação modular em um único deployável, .NET 10 LTS, Razor Pages, Tailwind CSS, EF Core/PostgreSQL, chat persistido em tempo real e armazenamento externo de fotos. Pagamentos externos serão registrados manualmente.
 
 ## Objetivos arquiteturais
@@ -51,8 +51,8 @@ ModaFacil/
   Catalog/           produtos, categorias, variações, fotos, consulta pública
   Conversations/     conversas, mensagens, autorização do chat, SignalR hub
   Sales/             ofertas, aceite/recusa, reserva, conclusão e cancelamento
-  Returns/           pedidos de devolução, decisão, reembolso registrado e inspeção
   Payments/          registros manuais de pagamentos externos
+  Sales/             ofertas, reservas, conclusão e pós-venda
   Infrastructure/    DbContext, EF configurations, e-mail e fotos
   Pages/             interface web Razor Pages
   Controllers/       endpoints JSON que forem necessários
@@ -73,9 +73,9 @@ Cada módulo guarda seus contratos de entrada/saída e regras. `Infrastructure` 
 | Conversations | Histórico de conversa e mensagens; entregar mensagens em tempo real | Accounts, Catalog, SignalR |
 | Sales | Oferta, aceite/recusa, preço aceito, reserva, cancelamento e conclusão | Accounts, Catalog, Conversations, Payments |
 | Payments | Registrar manualmente pagamento combinado no WhatsApp ou presencialmente, e reembolso realizado fora do sistema | Sales, Admin |
-| Returns | Pedido pós-venda, análise, reembolso manual antes da inspeção e decisão do estoque após recebimento | Sales, Payments, Catalog |
+| Pós-venda (Sales) | Solicitação e decisão de cancelamento/devolução, reembolso externo, inspeção e reposição | Payments, Catalog |
 
-Fluxo principal: Accounts → Catalog → Conversations → Sales → confirmação do pedido/WhatsApp → registro manual de pagamento → conclusão → Returns (quando solicitado). O catálogo não depende de autenticação para leitura.
+Fluxo principal: Accounts → Catalog → Conversations → Sales → confirmação do pedido/WhatsApp → registro manual de pagamento → conclusão → pós-venda (quando solicitado). O catálogo não depende de autenticação para leitura.
 
 ## Autenticação e autorização
 
@@ -101,29 +101,16 @@ O login usa e-mail e senha; o código de seis dígitos confirma o e-mail, vale d
 
 ## Contratos HTTP e tempo real
 
-As rotas abaixo continuam propostas para fases futuras. O módulo Accounts da Fase 2 usa Razor Pages e formulários protegidos por antiforgery.
+O MVP usa Razor Pages e handlers POST com antiforgery. Não há API REST pública; o transporte em tempo real do chat é `/hubs/chat`.
 
-| Operação proposta | Acesso | Entrada/resultado relevante |
+| Fluxo implementado | Acesso | Entrada/resultado relevante |
 |---|---|---|
-| `GET /api/catalog/products` | Público | `q`, `categoryId`, `size`, `brand`, `minPrice`, `maxPrice`, paginação; só produtos publicados e com saldo disponível |
-| `GET /api/catalog/products/{id}` | Público | Produto, fotos ordenadas, variações e disponibilidade agregada sem dados pessoais |
-| `POST /api/conversations` | Customer confirmado | `productId`; cria ou recupera conversa do comprador sobre o produto |
-| `GET /api/conversations/{id}/messages` | Participante ou Admin | Histórico paginado |
-| `POST /api/conversations/{id}/messages` | Participante ou Admin | Texto da mensagem |
-| SignalR `/hubs/chat` | Participante ou Admin | Grupos por conversa, com autorização em cada associação e envio |
-| `POST /api/conversations/{id}/offers` | Customer participante | `variantId`, quantidade e `proposedUnitPrice` |
-| `POST /api/admin/offers/{id}/accept` | Admin | Aceita oferta e cria reserva na mesma transação de banco |
-| `POST /api/admin/offers/{id}/reject` | Admin | Recusa oferta; estoque não muda |
-| `POST /api/offers/{id}/cancel` | Customer proprietário, antes de pagar | Cancela oferta/reserva e libera quantidade reservada na transação |
-| `POST /api/admin/reservations/{id}/release` | Admin | Liberação manual inclusive após expiração; registra autor/motivo |
-| `POST /api/sales/{id}/confirm-order` | Customer proprietário, após oferta aceita | Tamanho/cor, quantidade e local; cria confirmação e devolve `orderNumber` mais URL `wa.me` com texto codificado |
-| `POST /api/admin/sales/{id}/payments` | Admin | Registro manual do pagamento externo confirmado; método e referência não sensível, conforme opções futuras |
-| `POST /api/admin/sales/{id}/complete` | Admin | Confirma conclusão presencial |
-| `POST /api/sales/{id}/cancellation-requests` | Customer comprador | Pedido de cancelamento antes do encontro |
-| `POST /api/admin/cancellation-requests/{id}/decision` | Admin | Aprova/recusa; registra reembolso manual quando feito externamente |
-| `POST /api/sales/{id}/return-requests` | Customer comprador | Pedido de devolução sem prazo de sistema |
-| `POST /api/admin/return-requests/{id}/decision` | Admin | Aprova/recusa; aprovado requer registro de reembolso antes da inspeção |
-| `POST /api/admin/return-requests/{id}/inspection` | Admin | Registra recebimento, condição/inspeção e decisão do estoque |
+| `/Catalog` e `/Catalog/Details/{id}` | Público | Busca e filtros executados no banco; só produtos publicados aparecem |
+| `/Conversations` | Customer verificado | Inicia e lista conversas próprias |
+| `/Conversations/Details/{id}` | Participante/Admin | Histórico, ofertas, reserva, WhatsApp, pagamento e pós-venda |
+| Handlers na página de conversa | Customer/Admin | Oferta, liberação, confirmação e pagamento conforme papel e dono da conversa |
+| SignalR `/hubs/chat` | Participante/Admin | Associação e envio validam acesso; a mensagem é persistida antes do broadcast |
+| Handlers de pós-venda | Customer/Admin | Cliente solicita; Admin decide, registra reembolso externo, inspeção e estoque |
 
 DTOs não devem aceitar `UserId`, papel, preço pago final, status de pagamento ou saldo como autoridade do cliente. O servidor obtém usuário, preço publicado e estado do banco e valida a transição.
 
@@ -145,7 +132,7 @@ O clique apenas abre o WhatsApp com o rascunho; o cliente envia. Não há webhoo
 | WhatsApp | Encaminhar pedido confirmado à equipe e combinar pagamento | Link `wa.me` para `5569992117425` com mensagem pré-preenchida; o cliente envia manualmente. Não incluir data |
 | Banco | Persistência relacional transacional | PostgreSQL com EF Core/Npgsql aprovado; hospedagem e backup pendentes, veja ADR 0003 |
 
-Nenhum serviço de terceiros, conta ou pacote está selecionado/instalado por este planejamento.
+Não há provedor de e-mail de produção nem storage de objetos selecionados. O cliente SignalR é servido localmente; o runtime não depende de CDN.
 
 ## Segurança, operação e requisitos não funcionais
 
