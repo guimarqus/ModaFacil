@@ -25,17 +25,17 @@ public sealed class PostgresTestDatabase : IAsyncDisposable
     {
         var adminConnectionString = Environment.GetEnvironmentVariable("MODAFACIL_TEST_POSTGRES_ADMIN")
             ?? throw new InvalidOperationException("PostgreSQL de teste não configurado.");
+        var schemaName = $"modafacil_test_{Guid.NewGuid():N}";
         var builder = new NpgsqlConnectionStringBuilder(adminConnectionString) { Database = "postgres" };
-        var databaseName = $"modafacil_test_{Guid.NewGuid():N}";
         await using (var connection = new NpgsqlConnection(builder.ConnectionString))
         {
             await connection.OpenAsync();
             await using var command = connection.CreateCommand();
-            command.CommandText = $"CREATE DATABASE \"{databaseName}\"";
+            command.CommandText = $"CREATE SCHEMA \"{schemaName}\"";
             await command.ExecuteNonQueryAsync();
         }
 
-        builder.Database = databaseName;
+        builder.SearchPath = schemaName;
         var testDatabase = new PostgresTestDatabase(adminConnectionString, builder.ConnectionString);
         try
         {
@@ -61,7 +61,7 @@ public sealed class PostgresTestDatabase : IAsyncDisposable
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         var testBuilder = new NpgsqlConnectionStringBuilder(ConnectionString);
-        command.CommandText = $"DROP DATABASE IF EXISTS \"{testBuilder.Database}\" WITH (FORCE)";
+        command.CommandText = $"DROP SCHEMA IF EXISTS \"{testBuilder.SearchPath}\" CASCADE";
         await command.ExecuteNonQueryAsync();
     }
 }
