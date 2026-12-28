@@ -4,12 +4,16 @@
     ViewData["Title"] = "Entrar";
     var returnUrl = ViewContext.HttpContext.Request.Query["returnUrl"].ToString();
 }
-<div class="mx-auto max-w-md">
-<h1 class="mb-6 text-2xl font-semibold">Entrar</h1>
-<form method="post" asp-route-returnUrl="@returnUrl" class="space-y-4">
+<div class="mf-auth">
+    <section class="mf-auth-intro"><a asp-page="/Catalog/Index" class="mf-muted">Voltar ao catálogo</a><h1 class="mf-page-heading">Que bom ter você aqui.</h1><p class="mf-muted">Entre para conversar com a equipe e acompanhar suas negociações.</p></section>
+    <section class="mf-panel mf-auth-form">
+<h2 class="mb-6 text-2xl">Entrar</h2>
+<form method="post" asp-route-returnUrl="@returnUrl" class="mf-form space-y-4">
     <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
-    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" required /></div>
-    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="current-password" required /></div>
-    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Entrar</button>
+    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" spellcheck="false" required /><span asp-validation-for="Input.Email"></span></div>
+    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="current-password" required /><button type="button" class="mf-password-toggle" data-password-toggle="Input_Password" aria-controls="Input_Password" aria-pressed="false">Mostrar senha</button></div>
+    <button type="submit" class="mf-button w-full">Entrar</button>
 </form>
+<p class="mt-6 text-sm">Ainda não tem conta? <a asp-page="/Account/Register" class="underline">Criar conta</a></p>
+</section>
 </div>

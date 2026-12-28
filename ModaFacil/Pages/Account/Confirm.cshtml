@@ -3,19 +3,24 @@
 @{
     ViewData["Title"] = "Confirmar e-mail";
 }
-<div class="mx-auto max-w-md">
-<h1 class="mb-4 text-2xl font-semibold">Confirmar e-mail</h1>
+<div class="mf-auth">
+    <section class="mf-auth-intro"><a asp-page="/Catalog/Index" class="mf-muted">Voltar ao catálogo</a><h1 class="mf-page-heading">Só falta confirmar seu e-mail.</h1><p class="mf-muted">Um passo para começar suas conversas com a equipe.</p></section>
+    <section class="mf-panel mf-auth-form">
+<h2 class="mb-6 text-2xl">Confirmar e-mail</h2>
 <p class="mb-4">Se há uma conta para este e-mail, enviamos um código de seis dígitos. Ele vale por 10 minutos.</p>
-<form method="post" class="space-y-4">
+<form method="post" class="mf-form space-y-4">
     <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
-    <div><label asp-for="Email" class="block">E-mail</label><input asp-for="Email" class="w-full rounded border p-2" autocomplete="email" required /></div>
-    <div><label asp-for="Code" class="block">Código</label><input asp-for="Code" class="w-full rounded border p-2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required /></div>
-    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Confirmar</button>
+    <div><label asp-for="Email" class="block">E-mail</label><input asp-for="Email" class="w-full rounded border p-2" autocomplete="email" spellcheck="false" required /></div>
+    <div><label asp-for="Code" class="block">Código</label><input asp-for="Code" class="w-full rounded border p-2" inputmode="numeric" autocomplete="one-time-code" maxlength="6" minlength="6" pattern="[0-9]{6}" spellcheck="false" required /></div>
+    <button type="submit" class="mf-button w-full">Confirmar</button>
 </form>
-<form method="post" asp-page-handler="Resend" class="mt-4">
+<form method="post" asp-page-handler="Resend" class="mf-form mt-8 border-t pt-6">
     <input type="hidden" asp-for="Email" id="ResendEmail" />
+    <p class="mb-3 mf-muted text-sm">Não recebeu? Aguarde 60 segundos antes de pedir outro código.</p>
     <label asp-for="ResendPassword" class="block">Senha para reenviar</label>
     <input asp-for="ResendPassword" type="password" autocomplete="current-password" class="w-full rounded border p-2" required />
-    <button type="submit" class="underline">Reenviar código</button>
+    <button type="submit" class="mf-button mf-button-secondary mt-3">Reenviar código</button>
 </form>
+<p class="mt-6 text-sm"><a asp-page="/Account/Login" class="underline">Voltar para entrar</a></p>
+</section>
 </div>

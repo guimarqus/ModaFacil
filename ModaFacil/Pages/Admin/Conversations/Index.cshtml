@@ -3,23 +3,24 @@
 @{
     ViewData["Title"] = "Conversas (Admin)";
 }
-<h1 class="mb-4 text-2xl font-semibold">Conversas</h1>
+<h1 class="mf-page-heading mb-6">Conversas</h1>
+<p class="mf-muted mb-8">Acompanhe as negociações e responda às clientes.</p>
 
 @if (Model.Items.Count == 0)
 {
-    <p class="text-sm text-stone-600">Nenhuma conversa iniciada.</p>
+    <div class="mf-panel"><h2 class="text-xl">Tudo em dia por aqui.</h2><p class="mf-muted mt-2">As conversas iniciadas pelas clientes aparecerão nesta lista.</p></div>
 }
 else
 {
     <ul class="space-y-2">
         @foreach (var item in Model.Items)
         {
-            <li class="flex items-center justify-between rounded border border-stone-200 bg-white p-3 text-sm">
-                <div>
+            <li class="mf-panel flex flex-wrap items-center justify-between gap-4">
+                <div class="min-w-0 flex-1 break-words">
                     <div class="font-medium">@item.Product?.Title</div>
-                    <div class="text-xs text-stone-500">Última atualização: @item.LastMessageAtUtc.ToString("dd/MM/yyyy HH:mm") UTC</div>
+                    <div class="mf-muted text-sm">Última atualização: @item.LastMessageAtUtc.ToString("dd/MM/yyyy HH:mm") UTC</div>
                 </div>
-                <a asp-page="/Conversations/Details" asp-route-id="@item.Id" class="underline">Abrir</a>
+                <a asp-page="/Conversations/Details" asp-route-id="@item.Id" class="mf-button mf-button-secondary" aria-label="Abrir conversa sobre @item.Product?.Title">Abrir</a>
             </li>
         }
     </ul>

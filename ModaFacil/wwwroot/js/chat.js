@@ -17,27 +17,31 @@
 
     const addMessage = message => {
         if (list.querySelector(`[data-message-id="${message.id}"]`)) return;
+        const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
         const item = document.createElement("li");
         item.dataset.messageId = message.id;
         document.querySelector("#emptyMessageList")?.remove();
         const mine = message.senderUserId === currentUserId;
-        item.className = `rounded border p-2 ${mine ? "border-stone-400 bg-stone-100" : "border-stone-200 bg-white"}`;
+        item.className = `max-w-[90%] rounded-lg px-4 py-3 [overflow-wrap:anywhere] ${mine ? "self-end bg-[#722F45] text-white" : "self-start bg-[#FAF8F6] text-[#252225]"}`;
         const meta = document.createElement("div");
-        meta.className = "text-xs text-stone-500";
-        meta.textContent = `${mine ? "Você" : (isAdmin ? "Cliente" : "Equipe")} · ${new Date(message.createdAtUtc).toLocaleString("pt-BR")}`;
+        meta.className = "mb-1 text-sm opacity-80";
+        meta.textContent = `${mine ? "Você" : (isAdmin ? "Cliente" : "Equipe")} · ${new Date(message.createdAtUtc).toLocaleString("pt-BR", { timeZone: "UTC" })} UTC`;
         const text = document.createElement("p");
-        text.className = "whitespace-pre-line";
+        text.className = "whitespace-pre-line leading-relaxed";
         text.textContent = message.body;
         item.append(meta, text);
         list.append(item);
-        item.scrollIntoView({ block: "nearest" });
+        if (mine || nearBottom) list.scrollTop = list.scrollHeight;
     };
+
+    list.scrollTop = list.scrollHeight;
 
     const connection = new signalR.HubConnectionBuilder()
         .withUrl("/hubs/chat")
         .withAutomaticReconnect()
         .build();
     connection.on("ReceiveMessage", addMessage);
+    connection.onreconnecting(() => { status.textContent = "Reconectando ao chat…"; });
     connection.onreconnected(() => {
         try { sessionStorage.setItem(draftKey, body.value); } catch { /* Reload still restores persisted messages. */ }
         window.location.reload();
@@ -55,13 +59,16 @@
         const value = body.value.trim();
         if (!value) return;
         button.disabled = true;
+        button.textContent = "Enviando…";
         try {
             await connection.invoke("SendMessage", conversationId, value);
             body.value = "";
+            status.textContent = "Mensagem enviada";
         } catch {
             status.textContent = "Não foi possível enviar. Tente novamente.";
         } finally {
             button.disabled = false;
+            button.textContent = "Enviar mensagem";
         }
     });
 })();

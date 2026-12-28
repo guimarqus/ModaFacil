@@ -1,56 +1,95 @@
-@page "{id:guid}"
+﻿@page "{id:guid}"
 @model ModaFacil.Pages.Catalog.DetailsModel
 @{
     ViewData["Title"] = Model.Product.Title;
-    var cover = Model.Product.Images.FirstOrDefault();
     var productReturnUrl = Url.Page("/Catalog/Details", new { id = Model.Product.Id });
 }
-<a asp-page="/Catalog/Index" class="mb-4 inline-block text-sm underline">Voltar ao catálogo</a>
+<nav aria-label="Caminho da página" class="mb-6 flex flex-wrap gap-2 text-sm mf-muted">
+    <a asp-page="/Catalog/Index" class="underline underline-offset-4">Catálogo</a>
+    <span aria-hidden="true">/</span>
+    <span>@Model.Product.CategoryName</span>
+</nav>
 
-@if (cover is not null)
-{
-    <img src="/catalog/images/@cover.Id" alt="@Model.Product.Title" class="mb-5 aspect-[4/5] w-full rounded border border-stone-200 bg-white object-contain md:hidden" />
-}
-<div class="grid grid-cols-1 gap-6 md:grid-cols-2">
-    <div class="order-2 space-y-3 md:order-1">
-        @foreach (var img in Model.Product.Images)
+<div class="mf-product-detail grid min-w-0 grid-cols-1 items-start gap-8 md:grid-cols-2 lg:gap-16">
+    <section class="mf-gallery min-w-0" aria-label="Fotografias da peça" data-product-gallery>
+        @if (Model.Product.Images.Count > 0)
         {
-            <img src="/catalog/images/@img.Id" alt="@Model.Product.Title" class="max-h-[32rem] w-full rounded border border-stone-200 bg-white object-contain @(img.Id == cover?.Id ? "hidden md:block" : "block")" />
-        }
-    </div>
-    <div class="order-1 space-y-4 md:order-2">
-        <div>
-            <h1 class="text-2xl font-semibold">@Model.Product.Title</h1>
-            <div class="text-sm text-stone-500">@Model.Product.CategoryName · @Model.Product.BrandName</div>
-            <p class="mt-2 text-xl font-semibold">R$ @Model.Product.UnitPrice.ToString("N2")</p>
-            <p class="text-sm text-stone-600">Estado: @Model.Product.Condition.ToDisplayName()</p>
-        </div>
-
-        <p class="whitespace-pre-line text-sm">@Model.Product.Description</p>
-
-        <div>
-            <h2 class="mb-2 text-sm font-semibold">Variações disponíveis</h2>
-            <ul class="space-y-1 text-sm">
-                @foreach (var variant in Model.Product.Variants)
+            <div class="mf-gallery-track flex snap-x snap-mandatory overflow-x-auto" tabindex="0" aria-label="Galeria de fotografias. Use as setas para navegar.">
+                @for (var i = 0; i < Model.Product.Images.Count; i++)
                 {
-                    <li class="flex justify-between rounded border border-stone-200 bg-white px-3 py-2">
-                        <span>@variant.Size / @variant.Color</span>
-                        <span>@(variant.AvailableQuantity > 0 ? $"{variant.AvailableQuantity} disponível(is)" : "Indisponível")</span>
-                    </li>
+                    var photo = Model.Product.Images[i];
+                    <a id="photo-@photo.Id" href="/catalog/images/@photo.Id" class="mf-gallery-slide block w-full shrink-0 snap-start" data-gallery-image aria-label="Ampliar foto @(i + 1) de @Model.Product.Title">
+                        <img src="/catalog/images/@photo.Id" alt="@Model.Product.Title — foto @(i + 1)" width="900" height="1200" loading="@(i == 0 ? "eager" : "lazy")" fetchpriority="@(i == 0 ? "high" : "auto")" class="aspect-[3/4] w-full bg-white object-contain" />
+                    </a>
                 }
-            </ul>
-        </div>
-
-        @if (User.Identity?.IsAuthenticated == true)
-        {
-            <form method="post" asp-page="/Conversations/Index" asp-page-handler="Start">
-                <input type="hidden" name="productId" value="@Model.Product.Id" />
-                <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Conversar sobre esta peça</button>
-            </form>
+            </div>
+            <div class="my-3 flex items-center justify-between gap-3 text-sm mf-muted">
+                <p data-gallery-counter aria-live="polite">Foto 1 de @Model.Product.Images.Count</p>
+                <p>Toque na foto para ampliar</p>
+            </div>
+            @if (Model.Product.Images.Count > 1)
+            {
+                <div class="flex flex-wrap gap-2" aria-label="Escolher fotografia">
+                    @for (var i = 0; i < Model.Product.Images.Count; i++)
+                    {
+                        var photo = Model.Product.Images[i];
+                        <a href="#photo-@photo.Id" data-gallery-thumbnail="@i" aria-label="Ver foto @(i + 1)" aria-current="@(i == 0 ? "true" : "false")" class="mf-gallery-thumbnail block w-16 overflow-hidden border border-stone-300 p-1">
+                            <img src="/catalog/images/@photo.Id" alt="" width="90" height="120" loading="lazy" class="aspect-[3/4] w-full object-cover" />
+                        </a>
+                    }
+                </div>
+            }
+            <dialog class="mf-gallery-zoom max-h-[94dvh] max-w-[94vw] bg-white p-4" aria-label="Fotografia ampliada">
+                <form method="dialog" class="mb-3 flex justify-end"><button class="mf-button" aria-label="Fechar fotografia ampliada" autofocus>Fechar</button></form>
+                <img data-gallery-enlarged alt="" width="900" height="1200" class="max-h-[78dvh] max-w-full object-contain" />
+            </dialog>
         }
         else
         {
-            <a asp-page="/Account/Login" asp-route-returnUrl="@productReturnUrl" class="inline-block rounded bg-stone-900 px-4 py-2 text-sm text-white">Entrar para conversar sobre esta peça</a>
+            <div class="mf-panel flex aspect-[3/4] items-center justify-center p-6 text-center mf-muted">Fotografias indisponíveis no momento.</div>
         }
+    </section>
+
+    <div class="mf-product-info min-w-0 space-y-7 md:sticky md:top-28">
+        <header>
+            <p class="mb-2 text-sm mf-muted">@Model.Product.BrandName · @Model.Product.CategoryName</p>
+            <h1 class="mf-page-heading break-words text-3xl leading-tight sm:text-4xl">@Model.Product.Title</h1>
+            <p class="mt-5 text-2xl font-medium tabular-nums">R$ @Model.Product.UnitPrice.ToString("N2")</p>
+            <p class="mt-2 text-sm mf-muted">@Model.Product.Condition.ToDisplayName()</p>
+        </header>
+
+        <section aria-labelledby="product-variations">
+            <h2 id="product-variations" class="mb-3 text-base font-semibold">Tamanhos e cores</h2>
+            <ul class="grid gap-2 sm:grid-cols-2">
+                @foreach (var variant in Model.Product.Variants)
+                {
+                    <li class="mf-variant flex min-w-0 flex-col gap-1 border border-stone-200 p-3">
+                        <span class="break-words font-medium">@variant.Size / @variant.Color</span>
+                        <span class="text-sm mf-muted">@(variant.AvailableQuantity > 0 ? $"{variant.AvailableQuantity} disponível(is)" : "Indisponível")</span>
+                    </li>
+                }
+            </ul>
+        </section>
+
+        <div class="mf-product-action space-y-3">
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form method="post" asp-page="/Conversations/Index" asp-page-handler="Start">
+                    <input type="hidden" name="productId" value="@Model.Product.Id" />
+                    <button type="submit" class="mf-button w-full">Conversar sobre esta peça</button>
+                </form>
+            }
+            else
+            {
+                <a asp-page="/Account/Login" asp-route-returnUrl="@productReturnUrl" class="mf-button flex w-full justify-center text-center">Entrar para conversar sobre esta peça</a>
+            }
+            <p class="text-sm leading-relaxed mf-muted">Converse com a equipe para escolher a variação e combinar sua compra. A reserva acontece após o aceite da oferta.</p>
+        </div>
+
+        <section class="border-t border-stone-200 pt-6" aria-labelledby="product-description">
+            <h2 id="product-description" class="mb-3 text-base font-semibold">Sobre a peça</h2>
+            <p class="whitespace-pre-line break-words leading-relaxed mf-muted">@Model.Product.Description</p>
+        </section>
     </div>
 </div>
+<script src="~/js/product-gallery.js" asp-append-version="true" defer></script>

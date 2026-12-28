@@ -6,14 +6,17 @@
     ViewData["Title"] = $"Conversa — {Model.Conversation.Product?.Title}";
 }
 <a asp-page="@(Model.IsAdmin ? "/Admin/Conversations/Index" : "/Conversations/Index")" class="mb-4 inline-block text-sm underline">Voltar</a>
-<h1 class="mb-1 text-2xl font-semibold">@Model.Conversation.Product?.Title</h1>
-<p class="mb-4 text-sm text-stone-600">Preço anunciado: R$ @Model.Conversation.Product?.UnitPrice.ToString("N2")</p>
+<header class="mf-page-heading mb-8">
+    <h1>@Model.Conversation.Product?.Title</h1>
+    <p class="mf-muted mt-2">@(Model.IsAdmin ? "Conversa com cliente" : "Conversa com a equipe ModaFácil") · Preço anunciado: <strong>R$ @Model.Conversation.Product?.UnitPrice.ToString("N2")</strong></p>
+</header>
 
 <div asp-validation-summary="ModelOnly" class="mb-4 text-sm text-red-700" role="alert"></div>
 
-<section class="mb-6 rounded border border-stone-200 bg-white p-4">
+<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+<section class="mf-panel min-w-0">
     <h2 class="mb-3 text-lg font-medium">Mensagens</h2>
-    <ul id="messageList" data-current-user="@Model.CurrentUserId" data-admin="@Model.IsAdmin" class="mb-4 space-y-2 text-sm">
+    <ul id="messageList" data-current-user="@Model.CurrentUserId" data-admin="@Model.IsAdmin" aria-label="Histórico de mensagens" aria-live="polite" aria-relevant="additions" class="mb-5 flex max-h-[32rem] min-h-48 flex-col gap-3 overflow-y-auto overscroll-contain p-1 text-sm">
         @if (Model.Messages.Count == 0)
         {
             <li id="emptyMessageList" class="text-sm text-stone-500">Nenhuma mensagem ainda.</li>
@@ -23,27 +26,31 @@
             @foreach (var msg in Model.Messages)
             {
                 var mine = msg.SenderUserId == Model.CurrentUserId;
-                <li data-message-id="@msg.Id" class="rounded border p-2 @(mine ? "border-stone-400 bg-stone-100" : "border-stone-200 bg-white")">
-                    <div class="text-xs text-stone-500">@(mine ? "Você" : (Model.IsAdmin ? "Cliente" : "Equipe")) · @msg.CreatedAtUtc.ToString("dd/MM HH:mm") UTC</div>
-                    <p class="whitespace-pre-line">@msg.Body</p>
+                <li data-message-id="@msg.Id" class="max-w-[90%] rounded-lg px-4 py-3 [overflow-wrap:anywhere] @(mine ? "self-end bg-[#722F45] text-white" : "self-start bg-[#FAF8F6] text-[#252225]")">
+                    <div class="mb-1 text-sm opacity-80">@(mine ? "Você" : (Model.IsAdmin ? "Cliente" : "Equipe")) · @msg.CreatedAtUtc.ToString("dd/MM HH:mm") UTC</div>
+                    <p class="whitespace-pre-line leading-relaxed">@msg.Body</p>
                 </li>
             }
         }
     </ul>
     <form id="messageForm" method="post" asp-page-handler="SendMessage" asp-route-id="@Model.Conversation.Id" data-conversation-id="@Model.Conversation.Id" class="space-y-2">
+        <label asp-for="MessageBody" class="block text-sm font-medium">Sua mensagem</label>
         <textarea asp-for="MessageBody" rows="3" maxlength="2000" placeholder="Escreva sua mensagem…" aria-label="Mensagem" class="w-full rounded border p-2 text-sm" required></textarea>
-        <button id="sendMessage" type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Enviar mensagem</button>
-        <span id="chatStatus" class="ml-2 text-xs text-stone-600" role="status">Conectando ao chat…</span>
+        <div class="flex flex-wrap items-center gap-3">
+            <button id="sendMessage" type="submit" class="mf-button">Enviar mensagem</button>
+            <span id="chatStatus" class="mf-muted text-sm" role="status">Conectando ao chat…</span>
+        </div>
     </form>
 </section>
 <script src="~/lib/signalr/signalr.min.js"></script>
 <script src="~/js/chat.js" asp-append-version="true"></script>
 
-<section class="rounded border border-stone-200 bg-white p-4">
+<section class="mf-panel min-w-0">
     <h2 class="mb-3 text-lg font-medium">Ofertas</h2>
+    <p class="mf-muted mb-5 text-sm">A peça fica reservada após o aceite da equipe.</p>
     @if (!Model.IsAdmin && Model.Conversation.Product is { Variants.Count: > 0 } product)
     {
-        <form method="post" asp-page-handler="CreateOffer" asp-route-id="@Model.Conversation.Id" class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-4">
+        <form method="post" asp-page-handler="CreateOffer" asp-route-id="@Model.Conversation.Id" class="mf-form mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
             <label class="text-sm">Variação
             <select asp-for="OfferVariantId" class="mt-1 w-full rounded border p-2 text-sm" required>
                 @foreach (var v in product.Variants)
@@ -54,7 +61,7 @@
             </label>
             <label class="text-sm">Quantidade<input asp-for="OfferQuantity" type="number" min="1" class="mt-1 w-full rounded border p-2 text-sm" required /></label>
             <label class="text-sm">Valor proposto (R$)<input asp-for="OfferPrice" type="number" step="0.01" min="0.01" class="mt-1 w-full rounded border p-2 text-sm" required /></label>
-            <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Fazer oferta</button>
+            <button type="submit" class="mf-button">Fazer oferta</button>
         </form>
     }
 
@@ -70,22 +77,22 @@
                 <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-stone-200 p-3">
                     <div>
                         <div class="font-medium">@offer.ProductVariant?.Size / @offer.ProductVariant?.Color · @offer.Quantity un. · R$ @offer.ProposedUnitPrice.ToString("N2")</div>
-                        <div class="text-xs text-stone-600">Status: @offer.Status.ToDisplayName()</div>
+                        <div class="text-sm text-stone-600">Status: @offer.Status.ToDisplayName()</div>
                     </div>
-                    <div class="flex gap-2">
+                    <div class="flex flex-wrap gap-2">
                         @if (offer.Status == OfferStatus.Pending && Model.IsAdmin)
                         {
                             <form method="post" asp-page-handler="AcceptOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
-                                <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white">Aceitar</button>
+                                <button type="submit" class="mf-button">Aceitar</button>
                             </form>
                             <form method="post" asp-page-handler="RejectOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
-                                <button type="submit" class="rounded border px-3 py-1 text-xs">Recusar</button>
+                                <button type="submit" class="rounded border px-3 py-1 text-sm">Recusar</button>
                             </form>
                         }
                         else if (offer.Status == OfferStatus.Pending && !Model.IsAdmin)
                         {
                             <form method="post" asp-page-handler="CancelOffer" asp-route-id="@Model.Conversation.Id" asp-route-offerId="@offer.Id">
-                                <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700">Cancelar oferta</button>
+                                <button type="submit" class="rounded border px-3 py-1 text-sm text-red-700">Cancelar oferta</button>
                             </form>
                         }
                     </div>
@@ -94,10 +101,11 @@
         </ul>
     }
 </section>
+</div>
 
 @if (Model.Sales.Count > 0)
 {
-    <section class="mt-6 rounded border border-stone-200 bg-white p-4">
+    <section class="mf-panel mt-8 min-w-0">
         <h2 class="mb-3 text-lg font-medium">Reservas e pedidos</h2>
         <ul class="space-y-3 text-sm">
             @foreach (var sale in Model.Sales)
@@ -106,7 +114,7 @@
                 var awaitingRelease = res is not null && res.IsAwaitingManualRelease(Model.NowUtc);
                 <li class="rounded border border-stone-200 p-3">
                     <div class="font-medium">Pedido @sale.OrderNumber · @sale.Quantity un. · R$ @sale.TotalAmount.ToString("N2")</div>
-                    <div class="text-xs text-stone-600">
+                    <div class="text-sm text-stone-600">
                         Status da venda: @sale.Status.ToDisplayName()
                         @if (res is not null)
                         {
@@ -116,9 +124,9 @@
                     </div>
                     @if (Model.EventsBySale.TryGetValue(sale.Id, out var saleEvents) && saleEvents.Count > 0)
                     {
-                        <details class="mt-2 text-xs">
+                        <details class="mt-2 text-sm">
                             <summary class="cursor-pointer underline">Histórico do pedido</summary>
-                            <ul class="mt-1 space-y-1">
+                            <ul class="mt-4 ml-2 space-y-4 border-l border-stone-300 pl-4 text-sm">
                                 @foreach (var saleEvent in saleEvents)
                                 {
                                     <li>@saleEvent.OccurredAtUtc.ToString("dd/MM/yyyy HH:mm") UTC · @saleEvent.Type@if (!string.IsNullOrWhiteSpace(saleEvent.Details)) { <span> · @saleEvent.Details</span> }</li>
@@ -131,26 +139,26 @@
                         <div class="mt-2 flex flex-wrap gap-2">
                             @if (Model.IsAdmin)
                             {
-                                <form method="post" asp-page-handler="ReleaseReservation" asp-route-id="@Model.Conversation.Id" asp-route-reservationId="@res.Id" class="flex gap-2">
-                                    <input name="ReleaseReason" maxlength="300" aria-label="Motivo da liberação" placeholder="Motivo da liberação…" class="rounded border px-2 py-1 text-xs" required />
-                                    <button type="submit" class="rounded border px-3 py-1 text-xs hover:bg-stone-100">Liberar reserva</button>
+                                <form method="post" asp-page-handler="ReleaseReservation" asp-route-id="@Model.Conversation.Id" asp-route-reservationId="@res.Id" class="flex flex-wrap gap-2">
+                                    <input name="ReleaseReason" maxlength="300" aria-label="Motivo da liberação" placeholder="Motivo da liberação…" class="rounded border px-2 py-1 text-sm" required />
+                                    <button type="submit" class="rounded border px-3 py-1 text-sm hover:bg-stone-100">Liberar reserva</button>
                                 </form>
                             }
                             else if (sale.Status is not (SaleStatus.PaidAwaitingMeeting or SaleStatus.Completed))
                             {
                                 <form method="post" asp-page-handler="ConfirmOrder" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="flex flex-wrap gap-2">
-                                    <input name="meetingLocation" value="@sale.MeetingLocation" maxlength="240" aria-label="Local para encontro ou retirada" placeholder="Local para encontro…" class="rounded border px-2 py-1 text-xs" required />
-                                    <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white hover:bg-stone-700">Confirmar pedido</button>
+                                    <input name="meetingLocation" value="@sale.MeetingLocation" maxlength="240" aria-label="Local para encontro ou retirada" placeholder="Local para encontro…" class="rounded border px-2 py-1 text-sm" required />
+                                    <button type="submit" class="mf-button">Confirmar pedido</button>
                                 </form>
                                 <form method="post" asp-page-handler="CancelReservation" asp-route-id="@Model.Conversation.Id" asp-route-reservationId="@res.Id">
-                                    <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700 hover:bg-red-50">Cancelar reserva</button>
+                                    <button type="submit" class="rounded border px-3 py-1 text-sm text-red-700 hover:bg-red-50">Cancelar reserva</button>
                                 </form>
                             }
                         </div>
                     }
                     @if (!Model.IsAdmin && Model.WhatsAppLinks.TryGetValue(sale.Id, out var waUrl))
                     {
-                        <div class="mt-3 rounded border border-stone-200 bg-stone-50 p-2 text-xs">
+                        <div class="mt-3 rounded border border-stone-200 bg-stone-50 p-2 text-sm">
                             <a href="@waUrl" target="_blank" rel="noopener noreferrer" class="font-medium underline">Abrir rascunho no WhatsApp da equipe</a>
                             <p class="mt-1 text-stone-600">Abrir o WhatsApp cria apenas um rascunho; você precisa tocar em enviar. O pagamento não é confirmado automaticamente.</p>
                         </div>
@@ -158,30 +166,30 @@
                     @if (Model.IsAdmin && sale.Status is not (SaleStatus.Cancelled or SaleStatus.Completed)
                         && (!Model.PaymentsBySale.TryGetValue(sale.Id, out var existingPayments) || !existingPayments.Any(p => p.Status == PaymentRecordStatus.Confirmed)))
                     {
-                        <form method="post" asp-page-handler="RecordPayment" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5">
-                            <input name="amount" type="number" step="0.01" value="@sale.TotalAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" aria-label="Valor recebido" class="rounded border px-2 py-1 text-xs" required />
-                            <select name="channel" aria-label="Canal" class="rounded border px-2 py-1 text-xs">
+                        <form method="post" asp-page-handler="RecordPayment" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                            <label>Valor recebido (R$)<input name="amount" type="number" step="0.01" value="@sale.TotalAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" aria-label="Valor recebido" class="mt-1 block w-full rounded border px-2 py-1 text-sm" required /></label>
+                            <label>Canal<select name="channel" aria-label="Canal" class="mt-1 block w-full rounded border px-2 py-1 text-sm">
                                 <option value="@PaymentChannel.WhatsApp">WhatsApp</option>
                                 <option value="@PaymentChannel.Presencial">Presencial</option>
-                            </select>
-                            <input name="method" maxlength="60" aria-label="Método de pagamento" placeholder="Método (opcional)…" class="rounded border px-2 py-1 text-xs" />
-                            <input name="externalReference" maxlength="120" aria-label="Referência externa" placeholder="Referência (opcional)…" class="rounded border px-2 py-1 text-xs" />
-                            <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white hover:bg-stone-700">Registrar pagamento</button>
+                            </select></label>
+                            <label>Método (opcional)<input name="method" maxlength="60" aria-label="Método de pagamento" class="mt-1 block w-full rounded border px-2 py-1 text-sm" /></label>
+                            <label>Referência (opcional)<input name="externalReference" maxlength="120" aria-label="Referência externa" class="mt-1 block w-full rounded border px-2 py-1 text-sm" /></label>
+                            <button type="submit" class="mf-button">Registrar pagamento</button>
                         </form>
                     }
                     @if (Model.IsAdmin && sale.Status == SaleStatus.PaidAwaitingMeeting)
                     {
                         <div class="mt-3 flex flex-wrap items-end gap-2">
                             <form method="post" asp-page-handler="SetMeetingLocation" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="flex flex-wrap gap-2">
-                                <label class="text-xs">Local combinado
+                                <label class="text-sm">Local combinado
                                     <input name="MeetingLocation" value="@sale.MeetingLocation" maxlength="240" class="mt-1 block rounded border px-2 py-1" required />
                                 </label>
-                                <button type="submit" class="rounded border px-3 py-1 text-xs">Salvar local</button>
+                                <button type="submit" class="rounded border px-3 py-1 text-sm">Salvar local</button>
                             </form>
                             @if (!string.IsNullOrWhiteSpace(sale.MeetingLocation))
                             {
                                 <form method="post" asp-page-handler="CompleteSale" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id">
-                                    <button type="submit" class="rounded bg-stone-900 px-3 py-1 text-xs text-white">Marcar venda concluída</button>
+                                    <button type="submit" class="mf-button">Marcar venda concluída</button>
                                 </form>
                             }
                         </div>
@@ -190,37 +198,50 @@
                     {
                         <form method="post" asp-page-handler="RequestCancellation" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="mt-3 flex flex-wrap gap-2">
                             <label class="sr-only" for="cancelReason-@sale.Id">Motivo do cancelamento</label>
-                            <input id="cancelReason-@sale.Id" name="RequestReason" maxlength="1000" placeholder="Motivo do cancelamento" class="rounded border px-2 py-1 text-xs" required />
-                            <button type="submit" class="rounded border px-3 py-1 text-xs text-red-700">Solicitar cancelamento</button>
+                            <input id="cancelReason-@sale.Id" name="RequestReason" maxlength="1000" placeholder="Motivo do cancelamento" class="rounded border px-2 py-1 text-sm" required />
+                            <button type="submit" class="rounded border px-3 py-1 text-sm text-red-700">Solicitar cancelamento</button>
                         </form>
                     }
                     @if (!Model.IsAdmin && sale.Status == SaleStatus.Completed)
                     {
                         <form method="post" asp-page-handler="RequestReturn" asp-route-id="@Model.Conversation.Id" asp-route-saleId="@sale.Id" class="mt-3 flex flex-wrap gap-2">
                             <label class="sr-only" for="returnReason-@sale.Id">Motivo da devolução</label>
-                            <input id="returnReason-@sale.Id" name="RequestReason" maxlength="1000" placeholder="Motivo da devolução" class="rounded border px-2 py-1 text-xs" required />
-                            <button type="submit" class="rounded border px-3 py-1 text-xs">Solicitar devolução</button>
+                            <input id="returnReason-@sale.Id" name="RequestReason" maxlength="1000" placeholder="Motivo da devolução" class="rounded border px-2 py-1 text-sm" required />
+                            <button type="submit" class="rounded border px-3 py-1 text-sm">Solicitar devolução</button>
                         </form>
                     }
                     @if (Model.AftercareBySale.TryGetValue(sale.Id, out var requests) && requests.Count > 0)
                     {
                         <section class="mt-3 border-t border-stone-200 pt-3">
-                            <h3 class="mb-2 text-xs font-semibold">Cancelamentos e devoluções</h3>
-                            <ul class="space-y-2 text-xs">
+                            <h3 class="mb-2 text-sm font-semibold">Cancelamentos e devoluções</h3>
+                            <ul class="space-y-2 text-sm">
                                 @foreach (var request in requests)
                                 {
+                                    var requestState = request.Status switch
+                                    {
+                                        SaleRequestStatus.Pending => "Aguardando análise",
+                                        SaleRequestStatus.ApprovedAwaitingRefund => "Aprovado · aguardando reembolso",
+                                        SaleRequestStatus.Rejected => "Recusado",
+                                        SaleRequestStatus.RefundedAwaitingInspection => "Reembolsado · aguardando recebimento",
+                                        SaleRequestStatus.ReceivedAwaitingInspection => "Peça recebida · aguardando inspeção",
+                                        SaleRequestStatus.InspectedRestocked => "Inspecionado · devolvido ao estoque",
+                                        SaleRequestStatus.InspectedNotRestocked => "Inspecionado · fora do estoque",
+                                        SaleRequestStatus.Cancelled => "Cancelado",
+                                        _ => request.Status.ToString()
+                                    };
                                     <li class="rounded border border-stone-200 p-2">
-                                        <div>@(request.Type == SaleRequestType.Cancellation ? "Cancelamento" : "Devolução") · @request.Status · @request.Reason</div>
+                                        <div class="font-medium">@(request.Type == SaleRequestType.Cancellation ? "Cancelamento" : "Devolução") · @requestState</div>
+                                        <p class="mf-muted mt-1 break-words">@request.Reason</p>
                                         @if (Model.IsAdmin && request.Status == SaleRequestStatus.Pending)
                                         {
-                                            <div class="mt-2 flex gap-2">
+                                            <div class="mt-2 flex flex-wrap gap-2">
                                                 <form method="post" asp-page-handler="DecideAftercare" asp-route-id="@Model.Conversation.Id" asp-route-requestId="@request.Id" asp-route-approve="true"><button class="rounded bg-stone-900 px-2 py-1 text-white" type="submit">Aprovar</button></form>
                                                 <form method="post" asp-page-handler="DecideAftercare" asp-route-id="@Model.Conversation.Id" asp-route-requestId="@request.Id" asp-route-approve="false"><button class="rounded border px-2 py-1" type="submit">Recusar</button></form>
                                             </div>
                                         }
                                         @if (Model.IsAdmin && request.Status == SaleRequestStatus.ApprovedAwaitingRefund)
                                         {
-                                            <form method="post" asp-page-handler="RecordAftercareRefund" asp-route-id="@Model.Conversation.Id" asp-route-requestId="@request.Id" class="mt-2 flex gap-2">
+                                            <form method="post" asp-page-handler="RecordAftercareRefund" asp-route-id="@Model.Conversation.Id" asp-route-requestId="@request.Id" class="mt-2 flex flex-wrap gap-2">
                                                 <label class="sr-only" for="refundReference-@request.Id">Referência do reembolso externo</label>
                                                 <input id="refundReference-@request.Id" name="refundReference" maxlength="120" placeholder="Referência do reembolso (opcional)" class="rounded border px-2 py-1" />
                                                 <button class="rounded border px-2 py-1" type="submit">Registrar reembolso externo realizado</button>
@@ -235,7 +256,7 @@
                                         @if (Model.IsAdmin && request.Type == SaleRequestType.Return && request.Status == SaleRequestStatus.ReceivedAwaitingInspection)
                                         {
                                             <form method="post" asp-page-handler="InspectReturn" asp-route-id="@Model.Conversation.Id" asp-route-requestId="@request.Id" class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-4">
-                                                <label>Conservação<select name="InspectionCondition" class="block rounded border px-2 py-1">@foreach (var condition in Enum.GetValues<ProductCondition>()) { <option value="@condition">@condition</option> }</select></label>
+                                                <label>Conservação<select name="InspectionCondition" class="block rounded border px-2 py-1">@foreach (var condition in Enum.GetValues<ProductCondition>()) { <option value="@condition">@condition.ToDisplayName()</option> }</select></label>
                                                 <label class="flex items-center gap-2"><input type="checkbox" name="Restock" value="true" />Repor no estoque</label>
                                                 <label class="sm:col-span-2">Observações<input name="InspectionNotes" maxlength="1000" class="block w-full rounded border px-2 py-1" /></label>
                                                 <button class="rounded bg-stone-900 px-3 py-1 text-white" type="submit">Registrar inspeção</button>
@@ -248,7 +269,7 @@
                     }
                     @if (Model.PaymentsBySale.TryGetValue(sale.Id, out var salePayments) && salePayments.Count > 0)
                     {
-                        <ul class="mt-3 space-y-1 text-xs">
+                        <ul class="mt-3 space-y-1 text-sm">
                             @foreach (var pay in salePayments)
                             {
                                 <li class="flex flex-wrap items-center justify-between gap-2 rounded border border-stone-200 bg-stone-50 px-2 py-1">

@@ -3,20 +3,20 @@
 @{
     ViewData["Title"] = "Administração do catálogo";
 }
-<div class="mb-6 flex items-center justify-between">
-    <h1 class="text-2xl font-semibold">Administração do catálogo</h1>
-    <a asp-page="/Admin/Catalog/Edit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Novo anúncio</a>
+<div class="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div><h1 class="mf-page-heading">Seu catálogo</h1><p class="mf-muted mt-2">Organize as peças, as fotos e a disponibilidade da loja.</p></div>
+    <a asp-page="/Admin/Catalog/Edit" class="mf-button">Novo anúncio</a>
 </div>
 
 <div asp-validation-summary="ModelOnly" class="mb-4 text-sm text-red-700" role="alert"></div>
 
-<section class="mb-8 rounded border border-stone-200 bg-white p-4">
+<section class="mf-panel mb-8">
     <h2 class="mb-3 text-lg font-medium">Categorias</h2>
     <form method="post" asp-page-handler="CreateCategory" class="mb-4 flex flex-wrap items-end gap-2">
         <label asp-for="NewCategoryName" class="min-w-40 flex-1 text-sm">Nova categoria
             <input asp-for="NewCategoryName" class="mt-1 w-full rounded border p-2 text-sm" required />
         </label>
-        <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Adicionar</button>
+        <button type="submit" class="mf-button">Adicionar</button>
     </form>
     <ul class="flex flex-wrap gap-2 text-sm">
         @foreach (var category in Model.Categories)
@@ -27,20 +27,20 @@
 </section>
 
 <section class="space-y-3">
-    <h2 class="text-lg font-medium">Anúncios</h2>
+    <h2 class="text-xl">Anúncios <span class="mf-muted text-sm">(@Model.Products.Count)</span></h2>
     @if (Model.Products.Count == 0)
     {
-        <p class="text-sm text-stone-600">Nenhum anúncio cadastrado.</p>
+        <div class="mf-panel"><p class="text-lg">O catálogo começa com a primeira peça.</p><p class="mf-muted mt-2">Crie um anúncio e adicione fotos e variações antes de publicar.</p></div>
     }
     else
     {
         <div class="space-y-2">
             @foreach (var product in Model.Products)
             {
-                <div class="flex items-center justify-between rounded border border-stone-200 bg-white p-3 text-sm">
-                    <div>
-                        <div class="font-medium">@product.Title <span class="text-xs text-stone-500">(@product.Status.ToDisplayName())</span></div>
-                        <div class="text-xs text-stone-600">@product.Category?.Name · @product.BrandName · R$ @product.UnitPrice.ToString("N2") · @product.Variants.Count variação(ões) · @product.Images.Count foto(s)</div>
+                <div class="mf-panel flex flex-wrap items-center justify-between gap-4">
+                    <div class="min-w-0 flex-1 break-words">
+                        <div class="font-medium">@product.Title <span class="mf-muted text-sm">(@product.Status.ToDisplayName())</span></div>
+                        <div class="mf-muted text-sm">@product.Category?.Name · @product.BrandName · R$ @product.UnitPrice.ToString("N2") · @product.Variants.Count variação(ões) · @product.Images.Count foto(s)</div>
                     </div>
                     <a asp-page="/Admin/Catalog/Edit" asp-route-id="@product.Id" class="underline">Gerenciar</a>
                 </div>

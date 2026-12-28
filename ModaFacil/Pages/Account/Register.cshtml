@@ -3,14 +3,18 @@
 @{
     ViewData["Title"] = "Criar conta";
 }
-<div class="mx-auto max-w-md">
-<h1 class="mb-6 text-2xl font-semibold">Criar conta</h1>
-<form method="post" class="space-y-4">
+<div class="mf-auth">
+    <section class="mf-auth-intro"><a asp-page="/Catalog/Index" class="mf-muted">Voltar ao catálogo</a><h1 class="mf-page-heading">Encontre sua próxima peça.</h1><p class="mf-muted">Crie sua conta para negociar com a equipe e acompanhar cada etapa da compra.</p></section>
+    <section class="mf-panel mf-auth-form">
+<h2 class="mb-6 text-2xl">Criar conta</h2>
+<form method="post" class="mf-form space-y-4">
     <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
     <div><label asp-for="Input.DisplayName" class="block">Nome</label><input asp-for="Input.DisplayName" class="w-full rounded border p-2" autocomplete="name" required /><span asp-validation-for="Input.DisplayName"></span></div>
-    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" required /><span asp-validation-for="Input.Email"></span></div>
-    <div><label asp-for="Input.Phone" class="block">Telefone</label><input asp-for="Input.Phone" class="w-full rounded border p-2" autocomplete="tel" required /><span asp-validation-for="Input.Phone"></span></div>
-    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="new-password" required /><span asp-validation-for="Input.Password"></span></div>
-    <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Cadastrar</button>
+    <div><label asp-for="Input.Email" class="block">E-mail</label><input asp-for="Input.Email" class="w-full rounded border p-2" autocomplete="email" spellcheck="false" required /><span asp-validation-for="Input.Email"></span></div>
+    <div><label asp-for="Input.Phone" class="block">Telefone</label><input asp-for="Input.Phone" class="w-full rounded border p-2" autocomplete="tel" type="tel" required /><span asp-validation-for="Input.Phone"></span></div>
+    <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="new-password" aria-describedby="passwordHelp" required /><button type="button" class="mf-password-toggle" data-password-toggle="Input_Password" aria-controls="Input_Password" aria-pressed="false">Mostrar senha</button><p id="passwordHelp" class="mf-muted text-sm">Use pelo menos 12 caracteres, com letras maiúsculas e minúsculas, número e símbolo.</p><span asp-validation-for="Input.Password"></span></div>
+    <button type="submit" class="mf-button w-full">Cadastrar</button>
 </form>
+<p class="mt-6 text-sm">Já tem uma conta? <a asp-page="/Account/Login" class="underline">Entrar</a></p>
+</section>
 </div>
