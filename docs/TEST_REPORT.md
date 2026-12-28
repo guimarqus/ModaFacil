@@ -46,13 +46,25 @@ As imagens `before-empty-catalog` são uma linha de base visual com catálogo va
 - Pagamento com centavos era rejeitado pelo input numérico HTML devido à diferença entre representação do navegador e cultura de parsing do servidor. Corrigido em `DetailsModel.OnPostRecordPaymentAsync`; `Payment_page_accepts_decimal_amount_with_html_number_separator` e E2E com R$ 80,50 passaram.
 - Teardown de banco de teste travava no PostgreSQL 18.7 Windows. Substituído por schema exclusivo; 11 testes PostgreSQL e a suíte inteira passaram.
 - Restore emitia NU1900 enquanto proxies herdados apontavam para `127.0.0.1:9`. Restore repetido sem esses proxies no processo passou sem NU1900 e sem suprimir a auditoria.
+- A avaliação Taste da confirmação de e-mail encontrou ID HTML duplicado nos campos de e-mail dos formulários de confirmar e reenviar. O campo oculto de reenvio recebeu ID próprio; Taste e Playwright repetidos registraram zero IDs duplicados.
 
 ## Diagnósticos e limites
 
 - EF Core registrou `MultipleCollectionIncludeWarning` ao carregar conversa com várias coleções; não foi silenciado. Com a escala prevista, permanece risco de consulta; avaliar `AsSplitQuery` com medição antes de alterar.
 - Browser reportou `favicon.ico` 404 e aviso de autocomplete no formulário de confirmação. Não impediram os fluxos e não foram tratados como aprovados por teste automatizado.
 - Não há teste PostgreSQL específico para concorrência de OTP nem corrida de reembolso/inspeção. Essas regras têm testes não concorrentes; concorrência de estoque, ofertas, pagamentos e pós-venda está nos testes PostgreSQL existentes.
-- A validação visual não executou auditoria automatizada de acessibilidade nem cobertura de cada tela em todas as seis larguras. A evidência acima delimita o que foi inspecionado.
-- Uma tentativa de abrir uma nova sessão Playwright depois da captura de evidências falhou porque o ambiente bloqueou a criação do log do daemon do navegador (`EPERM`). Os fluxos e screenshots descritos acima foram capturados durante a execução E2E anterior, não nessa tentativa.
+- A auditoria visual não substitui uma auditoria automatizada completa de acessibilidade. Os fluxos e screenshots desta continuação foram capturados com Playwright depois de permitir a escrita dos arquivos de sessão do navegador.
 
 **Classificação técnica:** apto para homologação. A evidência não qualifica o sistema para produção enquanto infraestrutura e regras pendentes não forem decididas e configuradas.
+
+## Continuação visual — Taste Skill e Playwright
+
+Foi encontrada e lida `.agents/skills/design-taste-frontend/SKILL.md`, além das referências de catálogo e operações. A ferramenta local `look.mjs` avaliou o catálogo (`site`), detalhe (`product`) e painel Admin (`dashboard`) em 1440, 1024, 768, 390 e 320 px, com uma verificação de reflow usando texto de 32 px.
+
+O Taste encontrou um defeito real no grupo “Filtrar/Limpar” em 320 px e fonte de 32 px: o link “Limpar” escapava da área disponível. Foi corrigido com `flex-wrap`. Na repetição, o relatório marcou zero overflow de reflow nessa página e nenhum achado no dashboard; a página de produto também passou reflow. Os avisos de “profundidade”/“texto disperso” foram tratados como heurísticas não aplicáveis ao catálogo e detalhe, cujos grupos são controles ou dados de decisão do MVP; não foram adicionadas seções sem requisito.
+
+O `main` e a navegação passaram de `max-w-3xl` para `max-w-6xl`, permitindo que catálogo e administração usem a largura de desktop. Formulários de login/registro/confirmação e edição principal mantêm limites menores. No detalhe do produto, o título agora precede categoria e marca.
+
+Com Playwright, foram testados catálogo em 375/390/768/1024/1366/1920 px; detalhe, login, confirmação, Admin catálogo, edição, conversa e início em 375/1366 px. Em todas as medições finais, `document.documentElement.scrollWidth` igualou a largura da viewport. Navegação real cobriu filtros combinados, detalhe e negociação protegida para visitante, cadastro/confirmação com outbox local, início de conversa, mensagem SignalR, oferta, aceite/reserva, confirmação do pedido e inspeção do link WhatsApp sem abri-lo. O href preservou número, pedido, produto, preço, tamanho/cor, quantidade e local, sem data.
+
+Capturas atuais estão em `artifacts/phase8/visual-after/`: `catalog-{375,390,768,1024,1366,1920}.png`, detalhe/login/confirmação/Admin/conversa em mobile e desktop, cadastro em mobile e início em mobile/desktop. Os dados e a conta Admin usados eram sintéticos em PostgreSQL descartável.

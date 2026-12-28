@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Criar conta";
 }
+<div class="mx-auto max-w-md">
 <h1 class="mb-6 text-2xl font-semibold">Criar conta</h1>
 <form method="post" class="space-y-4">
     <div asp-validation-summary="ModelOnly" class="text-red-700" role="alert"></div>
@@ -12,3 +13,4 @@
     <div><label asp-for="Input.Password" class="block">Senha</label><input asp-for="Input.Password" class="w-full rounded border p-2" autocomplete="new-password" required /><span asp-validation-for="Input.Password"></span></div>
     <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Cadastrar</button>
 </form>
+</div>

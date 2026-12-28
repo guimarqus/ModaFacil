@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Confirmar e-mail";
 }
+<div class="mx-auto max-w-md">
 <h1 class="mb-4 text-2xl font-semibold">Confirmar e-mail</h1>
 <p class="mb-4">Se há uma conta para este e-mail, enviamos um código de seis dígitos. Ele vale por 10 minutos.</p>
 <form method="post" class="space-y-4">
@@ -12,8 +13,9 @@
     <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-white">Confirmar</button>
 </form>
 <form method="post" asp-page-handler="Resend" class="mt-4">
-    <input type="hidden" asp-for="Email" />
+    <input type="hidden" asp-for="Email" id="ResendEmail" />
     <label asp-for="ResendPassword" class="block">Senha para reenviar</label>
     <input asp-for="ResendPassword" type="password" autocomplete="current-password" class="w-full rounded border p-2" required />
     <button type="submit" class="underline">Reenviar código</button>
 </form>
+</div>

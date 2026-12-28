@@ -262,8 +262,9 @@ As alternativas desta tabela não aprovam decisões pendentes. As escolhas marca
 - [x] Percorrer no navegador com dados sintéticos: catálogo e filtros; cadastro/confirmação/login/logout; chat e oferta; aceite/reserva; confirmação do pedido e inspeção do link WhatsApp; registro externo, conclusão, cancelamento, devolução, reembolso e inspeção.
 - [x] Revisar autorização pública/Admin, upload, WhatsApp, chat/SignalR, navegação responsiva e entradas monetárias com centavos. O link do WhatsApp foi lido sem ser aberto; dinheiro e reembolso foram somente registros sintéticos.
 - [x] Documentar variáveis de ambiente, migrations, backup/restauração e rollback. Backup e restauração foram testados em bancos descartáveis.
+- [x] Auditar o visual com `.agents/skills/design-taste-frontend/SKILL.md` e Playwright; corrigir largura desktop e reflow com texto ampliado, percorrer os fluxos no browser e salvar capturas em `docs/artifacts/phase8/visual-after/`.
 
-**Aceitação técnica:** suíte e fluxos descritos acima passam; migrations iniciam em PostgreSQL limpo; backup/restauração de banco é exercitado; nenhum segredo sintético ou real foi adicionado ao repositório. A fase está concluída. A prontidão de produção depende de hospedagem, e-mail, armazenamento de imagens, fuso e decisões de operação pendentes.
+**Aceitação técnica:** suíte e fluxos descritos acima passam; migrations iniciam em PostgreSQL limpo; backup/restauração de banco é exercitado; telas revisadas em mobile e desktop não têm overflow horizontal nos viewports medidos; nenhum segredo sintético ou real foi adicionado ao repositório. A fase está concluída. A prontidão de produção depende de hospedagem, e-mail, armazenamento de imagens, fuso e decisões de operação pendentes.
 
 ## Estratégia de testes
 

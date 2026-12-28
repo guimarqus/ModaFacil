@@ -18,7 +18,7 @@
     <label class="text-sm">Marca<input name="Brand" value="@Model.Brand" class="mt-1 w-full rounded border p-2 text-sm" /></label>
     <label class="text-sm">Preço mínimo (R$)<input name="MinPrice" value="@Model.MinPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
     <label class="text-sm">Preço máximo (R$)<input name="MaxPrice" value="@Model.MaxPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <div class="sm:col-span-3 flex gap-3">
+    <div class="sm:col-span-3 flex flex-wrap gap-3">
         <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Filtrar</button>
         <a asp-page="/Catalog/Index" class="px-4 py-2 text-sm underline">Limpar</a>
     </div>
@@ -30,10 +30,10 @@
 }
 else
 {
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
         @foreach (var item in Model.Products)
         {
-            <a asp-page="/Catalog/Details" asp-route-id="@item.Id" class="block overflow-hidden rounded border border-stone-200 bg-white">
+            <a asp-page="/Catalog/Details" asp-route-id="@item.Id" class="group block overflow-hidden rounded border border-stone-200 bg-white transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700">
                 @if (item.CoverImageId is { } coverId)
                 {
                     <img src="/catalog/images/@coverId" alt="@item.Title" class="h-56 w-full object-cover" />
