@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using System.Globalization;
 using ModaFacil.Accounts;
 using ModaFacil.Conversations;
 using ModaFacil.Payments;
@@ -194,12 +195,19 @@ public sealed class DetailsModel(
     }
 
     public async Task<IActionResult> OnPostRecordPaymentAsync(
-        Guid id, Guid saleId, decimal amount, PaymentChannel channel, string? method, string? externalReference, CancellationToken cancellationToken)
+        Guid id, Guid saleId, string amount, PaymentChannel channel, string? method, string? externalReference, CancellationToken cancellationToken)
     {
         if (!IsAdmin) return Forbid();
+        if (!decimal.TryParse(amount, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var parsedAmount))
+        {
+            ModelState.AddModelError(string.Empty, "Informe um valor válido para o pagamento.");
+            return await LoadAsync(id, cancellationToken) ? Page() : NotFound();
+        }
+
         try
         {
-            await payments.RecordExternalPaymentAsync(saleId, CurrentUserId, amount, channel, method, externalReference, cancellationToken);
+            await payments.RecordExternalPaymentAsync(saleId, CurrentUserId, parsedAmount, channel, method, externalReference, cancellationToken);
             return RedirectToPage(new { id });
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)

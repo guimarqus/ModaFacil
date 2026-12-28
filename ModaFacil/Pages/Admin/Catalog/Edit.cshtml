@@ -72,8 +72,10 @@
 
     <section class="rounded border border-stone-200 bg-white p-4">
         <h2 class="mb-3 text-lg font-medium">Fotos (@product.Images.Count / 8)</h2>
-        <form method="post" enctype="multipart/form-data" asp-page-handler="UploadImage" asp-route-id="@product.Id" class="mb-4 flex gap-2">
-            <input asp-for="Upload" type="file" accept=".jpg,.jpeg,.png,.webp" class="flex-1 text-sm" required />
+        <form method="post" enctype="multipart/form-data" asp-page-handler="UploadImage" asp-route-id="@product.Id" class="mb-4 flex flex-wrap items-end gap-2">
+            <label asp-for="Upload" class="min-w-0 flex-1 text-sm">Escolher foto
+                <input asp-for="Upload" type="file" accept=".jpg,.jpeg,.png,.webp" class="mt-1 block w-full text-sm" required />
+            </label>
             <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Enviar foto</button>
         </form>
         <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -82,8 +84,8 @@
                 <div class="rounded border border-stone-200 p-2">
                     <img src="/admin/catalog/images/@image.Id" alt="Foto @(image.SortOrder + 1)" class="mb-2 h-32 w-full object-cover" />
                     <div class="flex justify-between text-xs">
-                        <form method="post" asp-page-handler="MoveImage" asp-route-id="@product.Id" asp-route-imageId="@image.Id" asp-route-direction="-1"><button type="submit" class="underline">←</button></form>
-                        <form method="post" asp-page-handler="MoveImage" asp-route-id="@product.Id" asp-route-imageId="@image.Id" asp-route-direction="1"><button type="submit" class="underline">→</button></form>
+                        <form method="post" asp-page-handler="MoveImage" asp-route-id="@product.Id" asp-route-imageId="@image.Id" asp-route-direction="-1"><button type="submit" aria-label="Mover foto @(image.SortOrder + 1) para a esquerda" class="underline">←</button></form>
+                        <form method="post" asp-page-handler="MoveImage" asp-route-id="@product.Id" asp-route-imageId="@image.Id" asp-route-direction="1"><button type="submit" aria-label="Mover foto @(image.SortOrder + 1) para a direita" class="underline">→</button></form>
                         <form method="post" asp-page-handler="DeleteImage" asp-route-id="@product.Id" asp-route-imageId="@image.Id"><button type="submit" class="text-red-700 underline">Excluir</button></form>
                     </div>
                 </div>

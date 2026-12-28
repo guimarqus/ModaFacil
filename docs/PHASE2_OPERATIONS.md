@@ -29,7 +29,7 @@ O comando cria os papéis `Customer` e `Admin`, atribui `Admin` à primeira cont
 
 ## Validação da migration
 
-Os testes `PostgresConcurrencyTests` criam um banco aleatório, aplicam todas as migrations, executam os cenários e removem o banco no teardown. A connection string administrativa de teste deve apontar a um PostgreSQL local descartável com permissão para criar/remover databases:
+Os testes `PostgresConcurrencyTests` criam um schema aleatório dentro do banco `postgres` do cluster descartável, aplicam todas as migrations e removem esse schema no teardown. A connection string administrativa deve apontar ao cluster PostgreSQL local descartável:
 
 ```powershell
 $env:MODAFACIL_TEST_POSTGRES_ADMIN = 'Host=127.0.0.1;Port=55432;Database=postgres;Username=postgres;Password=...'
@@ -37,7 +37,7 @@ dotnet test ModaFacil.slnx -m:1
 Remove-Item Env:MODAFACIL_TEST_POSTGRES_ADMIN
 ```
 
-Os testes não usam WhatsApp ou e-mail reais. Nunca configure a variável para banco compartilhado/produção.
+Os testes não usam WhatsApp ou e-mail reais. Nunca configure a variável para banco compartilhado/produção. O harness cria um schema exclusivo por teste e o remove ao terminar.
 
 ## Interface
 

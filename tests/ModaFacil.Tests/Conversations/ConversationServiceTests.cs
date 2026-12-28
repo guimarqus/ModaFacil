@@ -1,8 +1,11 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.AspNetCore.SignalR;
 using ModaFacil.Accounts;
 using ModaFacil.Catalog;
 using ModaFacil.Conversations;
+using ModaFacil.Infrastructure.Persistence;
 
 namespace ModaFacil.Tests.Conversations;
 
@@ -94,5 +97,56 @@ public class ConversationServiceTests
             () => conversations.SendMessageAsync(conv.Id, "cust-1", isAdmin: false, "   ", CancellationToken.None));
         await Assert.ThrowsAsync<ArgumentException>(
             () => conversations.SendMessageAsync(conv.Id, "cust-1", isAdmin: false, new string('a', 2001), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task Broadcast_failure_does_not_fail_a_persisted_message()
+    {
+        using var factory = new TestApplicationFactory();
+        using var client = factory.CreateClient();
+        using var scope = factory.Services.CreateScope();
+        var catalog = scope.ServiceProvider.GetRequiredService<CatalogService>();
+        var category = await catalog.CreateCategoryAsync("Blusas", CancellationToken.None);
+        var product = await catalog.CreateProductAsync(new CreateProductRequest(
+            "Blusa", "Desc", "Marca", category.Id, ProductCondition.Excelente, 80m, "admin-1"), CancellationToken.None);
+        await catalog.AddVariantAsync(product.Id, "P", "Branco", 1, CancellationToken.None);
+        await catalog.UploadImageAsync(product.Id, "a.png", "image/png", new MemoryStream(ValidPng), CancellationToken.None);
+        await catalog.SetProductStatusAsync(product.Id, ProductStatus.Published, CancellationToken.None);
+        var normal = scope.ServiceProvider.GetRequiredService<ConversationService>();
+        var conversation = await normal.GetOrCreateAsync(product.Id, "cust-1", CancellationToken.None);
+        var service = new ConversationService(
+            scope.ServiceProvider.GetRequiredService<ModaFacilDbContext>(),
+            new FailingHubContext(), factory.Clock, NullLogger<ConversationService>.Instance);
+
+        var message = await service.SendMessageAsync(conversation.Id, "cust-1", false, "Oi", CancellationToken.None);
+
+        Assert.Equal("Oi", message.Body);
+        Assert.Single(await normal.GetMessagesAsync(conversation.Id, "cust-1", false, CancellationToken.None));
+    }
+
+    private sealed class FailingHubContext : IHubContext<ChatHub>
+    {
+        public IHubClients Clients { get; } = new FailingHubClients();
+        public IGroupManager Groups => null!;
+    }
+
+    private sealed class FailingHubClients : IHubClients
+    {
+        private static readonly IClientProxy Proxy = new FailingClientProxy();
+        public IClientProxy All => Proxy;
+        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => Proxy;
+        public IClientProxy Client(string connectionId) => Proxy;
+        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => Proxy;
+        public IClientProxy Group(string groupName) => Proxy;
+        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => Proxy;
+        public IClientProxy Groups(IReadOnlyList<string> groupNames) => Proxy;
+        public IClientProxy User(string userId) => Proxy;
+        public IClientProxy Users(IReadOnlyList<string> userIds) => Proxy;
+    }
+
+    private sealed class FailingClientProxy : IClientProxy
+    {
+        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
+            => throw new IOException("SignalR indisponivel");
     }
 }

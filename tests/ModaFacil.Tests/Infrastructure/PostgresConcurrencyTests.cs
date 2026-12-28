@@ -13,6 +13,116 @@ namespace ModaFacil.Tests.Infrastructure;
 public sealed class PostgresConcurrencyTests
 {
     [PostgresIntegrationFact]
+    public async Task Stale_order_confirmation_cannot_downgrade_paid_sale()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        Guid saleId;
+        await using (var seed = database.CreateContext())
+            saleId = (await SeedSaleAsync(seed, SaleStatus.AwaitingExternalPayment, reserved: true)).SaleId;
+
+        await using var stale = database.CreateContext();
+        await stale.Sales.Include(x => x.Reservation).SingleAsync(x => x.Id == saleId);
+        await using (var paymentDb = database.CreateContext())
+            await new PaymentService(paymentDb, TimeProvider.System).RecordExternalPaymentAsync(
+                saleId, "admin", 80m, PaymentChannel.Presencial, null, null, CancellationToken.None);
+
+        var reservationService = new ReservationService(stale, TimeProvider.System, Options.Create(new StoreOptions()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reservationService.ConfirmOrderAsync(
+            saleId, "customer", "Loja", CancellationToken.None));
+
+        await using var verify = database.CreateContext();
+        Assert.Equal(SaleStatus.PaidAwaitingMeeting, (await verify.Sales.SingleAsync(x => x.Id == saleId)).Status);
+        Assert.Single(await verify.PaymentRecords.Where(x => x.SaleId == saleId).ToListAsync());
+    }
+
+    [PostgresIntegrationFact]
+    public async Task Stale_order_confirmation_cannot_reopen_cancelled_sale()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        Guid saleId;
+        await using (var seed = database.CreateContext())
+            saleId = (await SeedSaleAsync(seed, SaleStatus.ReservedAwaitingOrderDetails, reserved: true)).SaleId;
+
+        await using var stale = database.CreateContext();
+        await stale.Sales.Include(x => x.Reservation).SingleAsync(x => x.Id == saleId);
+        await using (var releaseDb = database.CreateContext())
+        {
+            var reservationId = (await releaseDb.Reservations.SingleAsync(x => x.SaleId == saleId)).Id;
+            await new ReservationService(releaseDb, TimeProvider.System, Options.Create(new StoreOptions()))
+                .ReleaseByAdminAsync(reservationId, "admin", "Cancelado", CancellationToken.None);
+        }
+
+        var reservationService = new ReservationService(stale, TimeProvider.System, Options.Create(new StoreOptions()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => reservationService.ConfirmOrderAsync(
+            saleId, "customer", "Loja", CancellationToken.None));
+
+        await using var verify = database.CreateContext();
+        Assert.Equal(SaleStatus.Cancelled, (await verify.Sales.SingleAsync(x => x.Id == saleId)).Status);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task Release_rejects_insufficient_reserved_stock_without_cancelling_sale()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        Guid saleId, variantId, reservationId;
+        await using (var seed = database.CreateContext())
+        {
+            (saleId, variantId) = await SeedSaleAsync(seed, SaleStatus.ReservedAwaitingOrderDetails, reserved: true);
+            reservationId = (await seed.Reservations.SingleAsync(x => x.SaleId == saleId)).Id;
+            var variant = await seed.ProductVariants.SingleAsync(x => x.Id == variantId);
+            variant.ReservedQuantity = 0;
+            await seed.SaveChangesAsync();
+        }
+
+        await using (var db = database.CreateContext())
+            await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                new ReservationService(db, TimeProvider.System, Options.Create(new StoreOptions()))
+                    .ReleaseByAdminAsync(reservationId, "admin", "Tentativa", CancellationToken.None));
+
+        await using var verify = database.CreateContext();
+        Assert.Equal(SaleStatus.ReservedAwaitingOrderDetails, (await verify.Sales.SingleAsync(x => x.Id == saleId)).Status);
+        Assert.Equal(ReservationStatus.Active, (await verify.Reservations.SingleAsync(x => x.Id == reservationId)).Status);
+        Assert.Equal(0, (await verify.ProductVariants.SingleAsync(x => x.Id == variantId)).ReservedQuantity);
+    }
+
+    [PostgresIntegrationFact]
+    public async Task Price_change_waits_for_offer_creation_and_preserves_offer_price_rule()
+    {
+        await using var database = await PostgresTestDatabase.CreateAsync();
+        Guid productId, categoryId, variantId, conversationId;
+        await using (var seed = database.CreateContext())
+        {
+            var now = DateTime.UtcNow;
+            var category = new Category { Name = "Teste", Slug = "teste", CreatedAtUtc = now, UpdatedAtUtc = now };
+            var product = new Product { Title = "Blusa", Description = "Teste", BrandName = "Loja", Category = category,
+                Condition = ProductCondition.Bom, UnitPrice = 80m, CreatedByUserId = "admin", CreatedAtUtc = now, UpdatedAtUtc = now };
+            var variant = new ProductVariant { Product = product, Size = "M", Color = "Azul", OnHandQuantity = 1 };
+            var conversation = new Conversation { Product = product, CustomerId = "customer", Status = ConversationStatus.Open,
+                CreatedAtUtc = now, LastMessageAtUtc = now };
+            seed.AddRange(product, variant, conversation);
+            await seed.SaveChangesAsync();
+            (productId, categoryId, variantId, conversationId) = (product.Id, category.Id, variant.Id, conversation.Id);
+        }
+
+        await using var offerDb = database.CreateContext();
+        await using var offerTransaction = await offerDb.Database.BeginTransactionAsync();
+        await new OfferService(offerDb, TimeProvider.System, Options.Create(new StoreOptions()))
+            .CreateOfferAsync(conversationId, "customer", variantId, 1, 75m, CancellationToken.None);
+
+        await using var editDb = database.CreateContext();
+        var edit = new CatalogService(editDb, new FakeProductImageStorage(), TimeProvider.System)
+            .UpdateProductAsync(productId, new UpdateProductRequest("Blusa", "Teste", "Loja", categoryId, ProductCondition.Bom, 90m), CancellationToken.None);
+        await Task.Delay(100);
+        Assert.False(edit.IsCompleted);
+        await offerTransaction.CommitAsync();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => edit);
+
+        await using var verify = database.CreateContext();
+        Assert.Equal(80m, (await verify.Products.SingleAsync(x => x.Id == productId)).UnitPrice);
+        Assert.Single(await verify.Offers.Where(x => x.ConversationId == conversationId).ToListAsync());
+    }
+
+    [PostgresIntegrationFact]
     public async Task Concurrent_offer_acceptance_cannot_reserve_the_last_unit_twice()
     {
         await using var database = await PostgresTestDatabase.CreateAsync();

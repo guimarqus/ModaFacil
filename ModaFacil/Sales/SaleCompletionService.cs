@@ -65,7 +65,12 @@ public sealed class SaleCompletionService(ModaFacilDbContext db, TimeProvider cl
             var saleRows = await db.Database.ExecuteSqlInterpolatedAsync(
                 $"UPDATE \"Sales\" SET \"Status\" = {(int)SaleStatus.Completed}, \"CompletedAtUtc\" = {now}, \"CompletedByAdminId\" = {adminUserId} WHERE \"Id\" = {sale.Id} AND \"Status\" = {(int)SaleStatus.PaidAwaitingMeeting} AND \"MeetingLocation\" IS NOT NULL AND length(trim(\"MeetingLocation\")) > 0 AND NOT EXISTS (SELECT 1 FROM \"SaleAftercareRequests\" WHERE \"SaleId\" = {sale.Id} AND \"Type\" = {(int)SaleRequestType.Cancellation} AND \"Status\" IN ({(int)SaleRequestStatus.Pending}, {(int)SaleRequestStatus.ApprovedAwaitingRefund}))", cancellationToken);
             if (variantRows != 1 || reservationRows != 1 || saleRows != 1)
+            {
+                if (transaction is not null) await transaction.RollbackAsync(cancellationToken);
+                var current = await db.Sales.AsNoTracking().SingleAsync(x => x.Id == saleId, cancellationToken);
+                if (current.Status == SaleStatus.Completed) return current;
                 throw new InvalidOperationException("O pedido ou o estoque foi alterado por outra operação.");
+            }
         }
         else
         {

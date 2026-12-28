@@ -3,6 +3,9 @@
 **/obj/
 **/out/
 artifacts/
+!docs/artifacts/
+!docs/artifacts/phase8/
+!docs/artifacts/phase8/**
 
 # Visual Studio
 .vs/
@@ -36,3 +39,5 @@ secrets.json
 Thumbs.db
 ehthumbs.db
 Desktop.ini
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

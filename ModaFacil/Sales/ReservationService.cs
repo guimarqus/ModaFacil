@@ -21,7 +21,8 @@ public sealed class ReservationService(
         if (location.Length > 240)
             throw new ArgumentException("O local deve ter no máximo 240 caracteres.", nameof(meetingLocation));
 
-        var sale = await db.Sales
+        var saleQuery = db.Database.IsRelational() ? db.Sales.AsNoTracking() : db.Sales;
+        var sale = await saleQuery
             .Include(x => x.ProductVariant)!.ThenInclude(v => v!.Product)
             .Include(x => x.Reservation)
             .SingleOrDefaultAsync(x => x.Id == saleId, cancellationToken)
@@ -33,10 +34,30 @@ public sealed class ReservationService(
         if (sale.Reservation is not { Status: ReservationStatus.Active })
             throw new InvalidOperationException("A reserva deste pedido não está ativa.");
 
+        var confirmedAtUtc = sale.OrderConfirmedAtUtc ?? clock.GetUtcNow().UtcDateTime;
+        if (db.Database.IsRelational())
+        {
+            var changed = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE "Sales"
+                SET "MeetingLocation" = {location}, "OrderConfirmedAtUtc" = COALESCE("OrderConfirmedAtUtc", {confirmedAtUtc}), "Status" = {(int)SaleStatus.AwaitingExternalPayment}
+                WHERE "Id" = {saleId} AND "CustomerId" = {customerId}
+                  AND "Status" IN ({(int)SaleStatus.ReservedAwaitingOrderDetails}, {(int)SaleStatus.OrderConfirmedWhatsAppReady}, {(int)SaleStatus.AwaitingExternalPayment})
+                  AND EXISTS (SELECT 1 FROM "Reservations" WHERE "SaleId" = {saleId} AND "Status" = {(int)ReservationStatus.Active})
+                """, cancellationToken);
+            if (changed != 1)
+                throw new InvalidOperationException("O pedido ou a reserva mudou de estado. Atualize a conversa.");
+        }
+        else
+        {
+            sale.MeetingLocation = location;
+            sale.OrderConfirmedAtUtc = confirmedAtUtc;
+            sale.Status = SaleStatus.AwaitingExternalPayment;
+            await db.SaveChangesAsync(cancellationToken);
+        }
         sale.MeetingLocation = location;
-        sale.OrderConfirmedAtUtc ??= clock.GetUtcNow().UtcDateTime;
+        sale.OrderConfirmedAtUtc = confirmedAtUtc;
         sale.Status = SaleStatus.AwaitingExternalPayment;
-        await db.SaveChangesAsync(cancellationToken);
 
         var variation = sale.ProductVariant is null ? "-" : $"{sale.ProductVariant.Size} / {sale.ProductVariant.Color}";
         var title = sale.ProductVariant?.Product?.Title ?? "Produto";
@@ -172,13 +193,15 @@ public sealed class ReservationService(
                 throw new InvalidOperationException("O estado do pedido não permite liberar esta reserva.");
 
             var variantVersion = Guid.NewGuid();
-            await db.Database.ExecuteSqlInterpolatedAsync(
+            var variantUpdated = await db.Database.ExecuteSqlInterpolatedAsync(
                 $"""
                 UPDATE "ProductVariants"
-                SET "ReservedQuantity" = GREATEST(0, "ReservedQuantity" - {reservation.Quantity}), "Version" = {variantVersion}
-                WHERE "Id" = {reservation.ProductVariantId}
+                SET "ReservedQuantity" = "ReservedQuantity" - {reservation.Quantity}, "Version" = {variantVersion}
+                WHERE "Id" = {reservation.ProductVariantId} AND "ReservedQuantity" >= {reservation.Quantity}
                 """,
                 cancellationToken);
+            if (variantUpdated != 1)
+                throw new InvalidOperationException("Saldo reservado inconsistente. A reserva não foi liberada.");
 
             if (tx is not null) await tx.CommitAsync(cancellationToken);
             reservation.Status = targetStatus;
@@ -194,7 +217,9 @@ public sealed class ReservationService(
         }
 
         var variant = await db.ProductVariants.SingleAsync(x => x.Id == reservation.ProductVariantId, cancellationToken);
-        variant.ReservedQuantity = Math.Max(0, variant.ReservedQuantity - reservation.Quantity);
+        if (variant.ReservedQuantity < reservation.Quantity)
+            throw new InvalidOperationException("Saldo reservado inconsistente. A reserva não foi liberada.");
+        variant.ReservedQuantity -= reservation.Quantity;
         variant.Version = Guid.NewGuid();
         reservation.Status = targetStatus;
         reservation.ReleasedAtUtc = now;

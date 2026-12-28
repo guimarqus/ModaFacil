@@ -29,6 +29,17 @@ public sealed class OfferService(
             .SingleOrDefaultAsync(x => x.Id == productVariantId && x.ProductId == conversation.ProductId, cancellationToken)
             ?? throw new InvalidOperationException("Variação inválida para este anúncio.");
 
+        await using var transaction = db.Database.IsRelational() && db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(cancellationToken)
+            : null;
+        if (db.Database.IsRelational())
+        {
+            var product = await db.Products.FromSqlInterpolated(
+                $"SELECT * FROM \"Products\" WHERE \"Id\" = {conversation.ProductId} FOR UPDATE")
+                .AsNoTracking().SingleOrDefaultAsync(cancellationToken);
+            if (product is null) throw new InvalidOperationException("Anuncio nao encontrado.");
+        }
+
         var offer = new Offer
         {
             ConversationId = conversationId,
@@ -41,6 +52,7 @@ public sealed class OfferService(
         };
         db.Offers.Add(offer);
         await db.SaveChangesAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
         return offer;
     }
 

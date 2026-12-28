@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using ModaFacil.Infrastructure.Email;
 using ModaFacil.Infrastructure.Persistence;
+using Npgsql;
 
 namespace ModaFacil.Accounts;
 
@@ -79,7 +80,18 @@ public sealed class EmailVerificationService(
         if (existing is not null && clock.GetUtcNow().UtcDateTime < existing.SentAtUtc.AddSeconds(60))
             return;
 
-        await SendCodeForUserAsync(user, cancellationToken, existing?.Version, requireExisting: true);
+        try
+        {
+            await SendCodeForUserAsync(user, cancellationToken, existing?.Version, requireExisting: existing is not null);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Another request replaced the code first; that code remains valid.
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another request recreated the missing code row first.
+        }
     }
 
     public async Task<bool> ConfirmAsync(string email, string code, CancellationToken cancellationToken)
