@@ -41,7 +41,9 @@ public sealed record PublicProductSummary(
     ProductCondition Condition,
     decimal UnitPrice,
     Guid? CoverImageId,
-    int AvailableQuantity);
+    int AvailableQuantity,
+    Guid? SecondaryImageId = null,
+    IReadOnlyList<string>? AvailableSizes = null);
 
 public sealed record PublicProductImage(Guid Id, int SortOrder, string ContentType);
 
@@ -378,7 +380,10 @@ public sealed class CatalogService(
                 p.Condition,
                 p.UnitPrice,
                 p.Images.OrderBy(i => i.SortOrder).Select(i => (Guid?)i.Id).FirstOrDefault(),
-                p.Variants.Sum(v => v.OnHandQuantity - v.ReservedQuantity)))
+                p.Variants.Sum(v => v.OnHandQuantity - v.ReservedQuantity),
+                p.Images.OrderBy(i => i.SortOrder).Skip(1).Select(i => (Guid?)i.Id).FirstOrDefault(),
+                p.Variants.Where(v => v.OnHandQuantity > v.ReservedQuantity)
+                    .Select(v => v.Size).Distinct().OrderBy(size => size).ToArray()))
             .ToListAsync(cancellationToken);
     }
 

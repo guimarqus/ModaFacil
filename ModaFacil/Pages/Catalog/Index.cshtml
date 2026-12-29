@@ -1,52 +1,29 @@
-@page
+﻿@page
 @model ModaFacil.Pages.Catalog.IndexModel
 @{
     ViewData["Title"] = "Catálogo";
 }
-<h1 class="mb-4 text-2xl font-semibold">Catálogo</h1>
-
-<form method="get" class="mb-6 grid grid-cols-1 gap-3 rounded border border-stone-200 bg-white p-4 sm:grid-cols-3">
-    <label class="text-sm">Buscar peça ou marca<input name="Q" value="@Model.Q" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <label class="text-sm">Categoria<select name="CategoryId" class="mt-1 w-full rounded border p-2 text-sm">
-        <option value="">Todas as categorias</option>
-        @foreach (var category in Model.Categories)
-        {
-            <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
-        }
-    </select></label>
-    <label class="text-sm">Tamanho<input name="Size" value="@Model.Size" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <label class="text-sm">Marca<input name="Brand" value="@Model.Brand" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <label class="text-sm">Preço mínimo (R$)<input name="MinPrice" value="@Model.MinPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <label class="text-sm">Preço máximo (R$)<input name="MaxPrice" value="@Model.MaxPrice" type="number" step="0.01" min="0" class="mt-1 w-full rounded border p-2 text-sm" /></label>
-    <div class="sm:col-span-3 flex flex-wrap gap-3">
-        <button type="submit" class="rounded bg-stone-900 px-4 py-2 text-sm text-white">Filtrar</button>
-        <a asp-page="/Catalog/Index" class="px-4 py-2 text-sm underline">Limpar</a>
-    </div>
-</form>
-
+<header class="mf-catalog-heading"><div><p>Peças escolhidas com carinho</p><h1>Encontre a sua.</h1></div><span class="mf-count">@Model.Products.Count peça(s)</span></header>
+<div class="mf-catalog-tools"><span class="mf-muted">Busque por marca, tamanho ou categoria.</span><span aria-hidden="true">Filtros abaixo</span></div>
+<details class="mf-filter-drawer" id="catalog-filters">
+    <summary>Filtrar peças <span aria-hidden="true">＋</span></summary>
+    <form method="get" class="mf-filters">
+        <div class="mf-filters-grid">
+            <label>Buscar peça ou marca<input name="Q" value="@Model.Q" type="search" autocomplete="off" /></label>
+            <label>Categoria<select name="CategoryId"><option value="">Todas as categorias</option>@foreach (var category in Model.Categories) { <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option> }</select></label>
+            <label>Tamanho<input name="Size" value="@Model.Size" /></label>
+            <label>Marca<input name="Brand" value="@Model.Brand" /></label>
+            <label>Preço mínimo (R$)<input name="MinPrice" value="@Model.MinPrice" type="number" step="0.01" min="0" inputmode="decimal" /></label>
+            <label>Preço máximo (R$)<input name="MaxPrice" value="@Model.MaxPrice" type="number" step="0.01" min="0" inputmode="decimal" /></label>
+            <div class="mf-filter-actions"><button type="submit" class="mf-button">Aplicar filtros</button><a asp-page="/Catalog/Index">Limpar filtros</a></div>
+        </div>
+    </form>
+</details>
 @if (Model.Products.Count == 0)
 {
-    <p class="text-sm text-stone-600">Nenhuma peça encontrada com os filtros informados.</p>
+    <section class="mf-empty"><h2>Nenhuma peça encontrada.</h2><p class="mf-muted">Tente ajustar a busca ou os filtros para ver outras peças.</p><a asp-page="/Catalog/Index" class="mf-button mf-button-secondary">Limpar filtros</a></section>
 }
 else
 {
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-        @foreach (var item in Model.Products)
-        {
-            <a asp-page="/Catalog/Details" asp-route-id="@item.Id" class="group block overflow-hidden rounded border border-stone-200 bg-white transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-700">
-                @if (item.CoverImageId is { } coverId)
-                {
-                    <img src="/catalog/images/@coverId" alt="@item.Title" class="h-56 w-full object-cover" />
-                }
-                <div class="p-3">
-                    <div class="text-xs text-stone-500">@item.CategoryName · @item.BrandName</div>
-                    <h2 class="font-medium">@item.Title</h2>
-                    <div class="mt-1 flex items-center justify-between text-sm">
-                        <span class="font-semibold">R$ @item.UnitPrice.ToString("N2")</span>
-                        <span class="text-xs text-stone-600">@item.Condition.ToDisplayName()</span>
-                    </div>
-                </div>
-            </a>
-        }
-    </div>
+    <div class="mf-catalog-grid">@foreach (var item in Model.Products) { <partial name="/Pages/Shared/_ProductCard.cshtml" model="item" /> }</div>
 }

@@ -1,0 +1,8 @@
+﻿@model ModaFacil.Catalog.PublicProductSummary
+<article class="mf-product-card"><a asp-page="/Catalog/Details" asp-route-id="@Model.Id">
+    <div class="mf-product-photo">
+        @if (Model.CoverImageId is { } photo) { <img src="/catalog/images/@photo" alt="@Model.Title" width="600" height="800" loading="lazy" /> @if (Model.SecondaryImageId is { } second) { <img src="/catalog/images/@second" alt="" width="600" height="800" loading="lazy" aria-hidden="true" /> } }
+        else { <span>Foto indisponível</span> }
+    </div>
+    <div class="mf-product-caption"><p class="mf-muted">@Model.BrandName</p><h3>@Model.Title</h3><p class="mf-price">R$ @Model.UnitPrice.ToString("N2")</p><p class="mf-muted">@Model.Condition.ToDisplayName()</p>@if (Model.AvailableSizes is { Count: > 0 }) { <p class="mf-muted">Tamanhos @string.Join(", ", Model.AvailableSizes)</p> }<p class="mf-stock">@(Model.AvailableQuantity > 0 ? "Disponível para negociar" : "Indisponível no momento")</p></div>
+</a></article>

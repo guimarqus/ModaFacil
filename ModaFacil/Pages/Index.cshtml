@@ -1,9 +1,13 @@
-@page
-@{
-    ViewData["Title"] = "Início";
-}
-<div class="max-w-3xl">
-<h1 class="mb-4 text-3xl font-semibold">ModaFácil</h1>
-<p class="mb-4 text-stone-600">Encontre peças selecionadas no bazar ModaFácil.</p>
-<a asp-page="/Catalog/Index" class="inline-block rounded bg-stone-900 px-4 py-2 text-sm text-white">Explorar o catálogo</a>
-</div>
+﻿@page
+@model ModaFacil.Pages.IndexModel
+@{ ViewData["Title"] = "Seu próximo look"; var hero = Model.Products.FirstOrDefault(x => x.CoverImageId.HasValue); }
+<section class="mf-hero">
+    <div class="mf-hero-copy"><h1>Seu próximo look começa aqui.</h1><p>Peças do nosso bazar, detalhes que encantam. Escolha a sua e converse com a equipe.</p><a asp-page="/Catalog/Index" class="mf-button">Explorar peças</a></div>
+    @if (hero is not null) { <a asp-page="/Catalog/Details" asp-route-id="@hero.Id" class="mf-hero-photo"><img src="/catalog/images/@hero.CoverImageId" alt="@hero.Title" width="900" height="1200" fetchpriority="high" /><span>@hero.Title <span aria-hidden="true">↗</span></span></a> }
+</section>
+<section class="mf-section" aria-labelledby="categories-title"><div class="mf-section-heading"><h2 id="categories-title">Do seu jeito.</h2><p>Explore por categoria</p></div><div class="mf-categories">@foreach (var category in Model.Categories) { <a asp-page="/Catalog/Index" asp-route-CategoryId="@category.Id">@category.Name</a> }</div></section>
+<section class="mf-section" aria-labelledby="new-title"><div class="mf-section-heading"><h2 id="new-title">Novas descobertas</h2><a asp-page="/Catalog/Index">Ver todas as peças</a></div>
+@if (Model.Products.Count > 0) { <div class="mf-product-grid">@foreach (var product in Model.Products) { <partial name="_ProductCard" model="product" /> }</div> }
+else { <div class="mf-empty"><h3>O próximo encontro está por vir.</h3><p>As peças publicadas pela equipe aparecerão aqui.</p></div> }
+</section>
+<section class="mf-shopping-note"><h2>Uma compra com conversa.</h2><p>Veja os detalhes, tire suas dúvidas no chat e faça sua oferta. Depois do aceite, confirme o pedido e combine o pagamento com a equipe.</p><a asp-page="/Catalog/Index">Encontre sua peça</a></section>
